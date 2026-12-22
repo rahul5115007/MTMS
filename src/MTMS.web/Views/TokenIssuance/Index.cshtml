@@ -1,0 +1,128 @@
+﻿@model MTMS.Web.ViewModels.TokenIssuanceViewModel
+
+@{
+    ViewData["Title"] = "Token Issuance";
+}
+
+<h2>Metro Token Issuance</h2>
+
+<hr />
+
+<form asp-action="Issue" method="post">
+
+    <div class="mb-3">
+        <label asp-for="OriginStationId" class="form-label">
+            Origin Station
+        </label>
+
+        <select asp-for="OriginStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Origin Station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="DestinationStationId" class="form-label">
+            Destination Station
+        </label>
+
+        <select asp-for="DestinationStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Destination Station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="JourneyDate" class="form-label">
+            Journey Date
+        </label>
+
+        <input asp-for="JourneyDate"
+               type="date"
+               class="form-control" />
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="FareProduct" class="form-label">
+            Fare Product
+        </label>
+
+        <select asp-for="FareProduct"
+                asp-items="Model.FareProducts"
+                class="form-select">
+        </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Issue Token
+    </button>
+
+</form>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-warning mt-3">
+        @Model.ErrorMessage
+    </div>
+}
+
+@if (Model.IssuedToken != null)
+{
+    <div class="card mt-4">
+        <div class="card-header bg-success text-white">
+            Token Issued Successfully
+        </div>
+
+        <div class="card-body">
+
+            <h4>
+                Token Number:
+                @Model.IssuedToken.TokenNumber
+            </h4>
+
+            <hr />
+
+            <p>
+                <strong>Origin:</strong>
+                @Model.IssuedToken.OriginStationName
+            </p>
+
+            <p>
+                <strong>Destination:</strong>
+                @Model.IssuedToken.DestinationStationName
+            </p>
+
+            <p>
+                <strong>Distance:</strong>
+                @Model.IssuedToken.DistanceKm km
+            </p>
+
+            <p>
+                <strong>Fare Product:</strong>
+                @Model.IssuedToken.FareProduct
+            </p>
+
+            <p>
+                <strong>Policy:</strong>
+                @Model.IssuedToken.PolicyName
+            </p>
+
+            <p>
+                <strong>Payment Method:</strong>
+                @Model.IssuedToken.PaymentMethod
+            </p>
+
+            <p>
+                <strong>Status:</strong>
+                @Model.IssuedToken.Status
+            </p>
+
+            <h3 class="text-success">
+                Fare Paid: ₹@Model.IssuedToken.FareAmount
+            </h3>
+
+        </div>
+    </div>
+}

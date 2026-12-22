@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MTMS.Application/MTMS.Application.csproj" />
+    <Project Path="src/MTMS.Domain/MTMS.Domain.csproj" />
+    <Project Path="src/MTMS.Infrastructure/MTMS.Infrastructure.csproj" />
+    <Project Path="src/MTMS.web/MTMS.web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MTMS.IntegrationTests/MTMS.IntegrationTests.csproj" />
+    <Project Path="tests/MTMS.UnitTests/MTMS.UnitTests.csproj" />
+  </Folder>
+</Solution>

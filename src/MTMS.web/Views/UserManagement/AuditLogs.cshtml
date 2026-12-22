@@ -1,0 +1,254 @@
+﻿@model MTMS.Web.ViewModels.AuditLogViewModel
+
+@{
+    ViewData["Title"] = "User Audit Logs";
+}
+<div class="alert alert-info">
+    Database: @ViewBag.DatabaseName
+    <br />
+    Server: @ViewBag.ServerName
+    <br />
+    Total records: @Model.TotalRecords
+    <br />
+    Loaded records: @Model.Logs.Count
+</div>
+<div class="container mt-4">
+
+    <h2>User Audit Logs</h2>
+
+    <p class="text-muted">
+        Search and filter audit records. Displaying 20 records per page.
+    </p>
+
+    <a asp-controller="UserManagement"
+       asp-action="Index"
+       class="btn btn-secondary mb-3">
+        Back to User Management
+    </a>
+
+    <!-- Search and Filter Section -->
+
+    <form asp-action="AuditLogs"
+          method="get"
+          class="card card-body mb-4">
+
+        <div class="row">
+
+            <div class="col-md-6 mb-3">
+                <label asp-for="PerformedByEmail" class="form-label">
+                    Performed By Email
+                </label>
+
+                <input asp-for="PerformedByEmail"
+                       class="form-control"
+                       placeholder="Enter administrator email" />
+            </div>
+
+            <div class="col-md-6 mb-3">
+                <label asp-for="TargetUserEmail" class="form-label">
+                    Target User Email
+                </label>
+
+                <input asp-for="TargetUserEmail"
+                       class="form-control"
+                       placeholder="Enter target user email" />
+            </div>
+
+            <div class="col-md-4 mb-3">
+                <label asp-for="Action" class="form-label">
+                    Action
+                </label>
+
+                <select asp-for="Action" class="form-select">
+                    <option value="">All Actions</option>
+                    <option value="User Created">User Created</option>
+                    <option value="User Activated">User Activated</option>
+                    <option value="User Deactivated">User Deactivated</option>
+                </select>
+            </div>
+
+            <div class="col-md-4 mb-3">
+                <label asp-for="FromDate" class="form-label">
+                    From Date
+                </label>
+
+                <input asp-for="FromDate"
+                       type="date"
+                       class="form-control" />
+            </div>
+
+            <div class="col-md-4 mb-3">
+                <label asp-for="ToDate" class="form-label">
+                    To Date
+                </label>
+
+                <input asp-for="ToDate"
+                       type="date"
+                       class="form-control" />
+            </div>
+
+        </div>
+
+        <div>
+            <button type="submit" class="btn btn-primary">
+                Search
+            </button>
+
+            <a asp-action="AuditLogs"
+               class="btn btn-outline-secondary">
+                Clear Filters
+            </a>
+        </div>
+
+    </form>
+
+    <!-- Record Summary -->
+
+    <p>
+        @* <strong>Total matching records:</strong> @Model.TotalRecords *@
+        <p class="alert alert-info">
+            Total records: @Model.TotalRecords
+            <br />
+            Records loaded into view: @(Model.Logs?.Count ?? 0)
+        </p>
+        |
+        <strong>Page:</strong> @Model.CurrentPage of @Model.TotalPages
+    </p>
+
+    <!-- Audit Log Table -->
+
+    <div class="table-responsive">
+
+        <table class="table table-bordered table-striped">
+
+            <thead class="table-dark">
+                <tr>
+                    <th>Date &amp; Time (UTC)</th>
+                    <th>Performed By</th>
+                    <th>Target User</th>
+                    <th>Action</th>
+                    <th>Details</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                @if (Model.Logs != null && Model.Logs.Any())
+                {
+                    @foreach (var log in Model.Logs)
+                    {
+                        <tr>
+                            <td>
+                                @log.PerformedAt.ToString("dd-MMM-yyyy HH:mm:ss")
+                            </td>
+
+                            <td>@log.PerformedByEmail</td>
+
+                            <td>@log.TargetUserEmail</td>
+
+                            <td>@log.Action</td>
+
+                            <td>@log.Details</td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr>
+                        <td colspan="5" class="text-center">
+                            No matching audit records found.
+                        </td>
+                    </tr>
+                }
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.TotalPages > 1)
+    {
+        <nav aria-label="Audit log pagination">
+
+            <ul class="pagination justify-content-center">
+
+                <!-- Previous Button -->
+
+                <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+
+                    @if (Model.CurrentPage > 1)
+                    {
+                        <a class="page-link"
+                           asp-controller="UserManagement"
+                           asp-action="AuditLogs"
+                           asp-route-PerformedByEmail="@Model.PerformedByEmail"
+                           asp-route-TargetUserEmail="@Model.TargetUserEmail"
+                           asp-route-Action="@Model.Action"
+                           asp-route-FromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-ToDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-CurrentPage="@(Model.CurrentPage - 1)">
+                            Previous
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="page-link">Previous</span>
+                    }
+
+                </li>
+
+                <!-- Page Numbers -->
+                @for (int pageNumber = 1;
+                                      pageNumber <= Model.TotalPages;
+                                      pageNumber++)
+                {
+                    <li class="page-item @(pageNumber == Model.CurrentPage ? "active" : "")">
+
+                        <a class="page-link"
+                           asp-controller="UserManagement"
+                           asp-action="AuditLogs"
+                           asp-route-PerformedByEmail="@Model.PerformedByEmail"
+                           asp-route-TargetUserEmail="@Model.TargetUserEmail"
+                           asp-route-Action="@Model.Action"
+                           asp-route-FromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-ToDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-CurrentPage="@pageNumber">
+                            @pageNumber
+                        </a>
+
+                    </li>
+                }
+
+                <!-- Next Button -->
+
+                <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+
+                    @if (Model.CurrentPage < Model.TotalPages)
+                    {
+                        <a class="page-link"
+                           asp-controller="UserManagement"
+                           asp-action="AuditLogs"
+                           asp-route-PerformedByEmail="@Model.PerformedByEmail"
+                           asp-route-TargetUserEmail="@Model.TargetUserEmail"
+                           asp-route-Action="@Model.Action"
+                           asp-route-FromDate="@(Model.FromDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-ToDate="@(Model.ToDate?.ToString("yyyy-MM-dd"))"
+                           asp-route-CurrentPage="@(Model.CurrentPage + 1)">
+                            Next
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="page-link">Next</span>
+                    }
+
+                </li>
+
+            </ul>
+
+        </nav>
+    }
+
+</div>

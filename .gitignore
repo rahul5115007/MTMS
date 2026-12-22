@@ -1,0 +1,30 @@
+
+# Build output
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test results
+TestResults/
+*.trx
+
+# Logs
+*.log
+
+# Local database files
+*.mdf
+*.ldf
+
+# User-specific settings
+secrets.json
+appsettings.Local.json
+
+# Operating system
+.DS_Store
+Thumbs.db

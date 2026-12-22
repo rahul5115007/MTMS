@@ -1,0 +1,69 @@
+﻿
+@model MTMS.Domain.Entities.Station
+
+@{
+    ViewData["Title"] = "Add Station";
+}
+
+<div class="container mt-4">
+    <h2>Add New Metro Station</h2>
+    <p class="text-muted">Enter the station information below.</p>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form asp-action="Create" method="post">
+
+                <div asp-validation-summary="ModelOnly"
+                     class="text-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="StationCode" class="form-label">
+                        Station Code
+                    </label>
+                    <input asp-for="StationCode"
+                           class="form-control"
+                           placeholder="Example: RJKP" />
+                    <span asp-validation-for="StationCode"
+                          class="text-danger"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="StationName" class="form-label">
+                        Station Name
+                    </label>
+                    <input asp-for="StationName"
+                           class="form-control"
+                           placeholder="Enter station name" />
+                    <span asp-validation-for="StationName"
+                          class="text-danger"></span>
+                </div>
+
+                @* <div class="mb-3">
+                    <label asp-for="LineName" class="form-label">
+                        Metro Line
+                    </label>
+                    <input asp-for="LineName"
+                           class="form-control"
+                           placeholder="Example: Blue Line" />
+                    <span asp-validation-for="LineName"
+                          class="text-danger"></span>
+                </div> *@
+
+                <div class="form-check mb-3">
+                    <input asp-for="IsActive" class="form-check-input" />
+                    <label asp-for="IsActive" class="form-check-label">
+                        Active Station
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Save Station
+                </button>
+
+                <a asp-action="Index" class="btn btn-secondary">
+                    Cancel
+                </a>
+            </form>
+        </div>
+    </div>
+</div>

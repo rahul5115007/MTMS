@@ -1,0 +1,55 @@
+﻿@model MTMS.Domain.Entities.Station
+
+@{
+    ViewData["Title"] = "Edit Station";
+}
+
+<div class="container mt-4">
+    <h2>Edit Metro Station</h2>
+    <p class="text-muted">Update station information.</p>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form asp-action="Edit" method="post">
+
+                <input type="hidden" asp-for="Id" />
+
+                <div class="mb-3">
+                    <label asp-for="StationCode" class="form-label">
+                        Station Code
+                    </label>
+                    <input asp-for="StationCode" class="form-control" />
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="StationName" class="form-label">
+                        Station Name
+                    </label>
+                    <input asp-for="StationName" class="form-control" />
+                </div>
+
+                @* <div class="mb-3">
+                    <label asp-for="LineName" class="form-label">
+                        Metro Line
+                    </label>
+                    <input asp-for="LineName" class="form-control" />
+                </div> *@
+
+                <div class="form-check mb-3">
+                    <input asp-for="IsActive" class="form-check-input" />
+                    <label asp-for="IsActive" class="form-check-label">
+                        Active Station
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    Update Station
+                </button>
+
+                <a asp-action="Index" class="btn btn-secondary">
+                    Cancel
+                </a>
+            </form>
+        </div>
+    </div>
+</div>

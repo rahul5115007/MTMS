@@ -1,0 +1,75 @@
+﻿@model MTMS.Domain.Entities.StationRoute
+
+@{
+    ViewData["Title"] = "Edit Station Route";
+}
+
+<h2>Edit Station Route</h2>
+
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+
+    <input type="hidden" asp-for="Id" />
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="FromStationId" class="form-label">
+            From Station
+        </label>
+
+        <select asp-for="FromStationId"
+                asp-items="ViewBag.Stations"
+                class="form-select">
+            <option value="">-- Select Origin Station --</option>
+        </select>
+
+        <span asp-validation-for="FromStationId"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="ToStationId" class="form-label">
+            To Station
+        </label>
+
+        <select asp-for="ToStationId"
+                asp-items="ViewBag.Stations"
+                class="form-select">
+            <option value="">-- Select Destination Station --</option>
+        </select>
+
+        <span asp-validation-for="ToStationId"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="DistanceKm" class="form-label">
+            Distance (KM)
+        </label>
+
+        <input asp-for="DistanceKm"
+               type="number"
+               step="0.01"
+               class="form-control" />
+
+        <span asp-validation-for="DistanceKm"
+              class="text-danger"></span>
+    </div>
+
+    <div class="form-check mb-3">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label">
+            Active
+        </label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Update Route
+    </button>
+
+    <a asp-action="Index" class="btn btn-secondary">
+        Cancel
+    </a>
+
+</form>

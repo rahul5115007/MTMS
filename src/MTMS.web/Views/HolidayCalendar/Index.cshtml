@@ -1,0 +1,62 @@
+﻿@model List<MTMS.Domain.Entities.HolidayCalendar>
+
+@{
+    ViewData["Title"] = "Holiday Calendar";
+}
+
+<h2>Holiday Calendar</h2>
+
+<p>
+    <a asp-action="Create" class="btn btn-primary">
+        Add Holiday
+    </a>
+</p>
+
+<table class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>Holiday Name</th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        @foreach (var holiday in Model)
+        {
+            <tr>
+                <td>@holiday.HolidayName</td>
+                <td>@holiday.HolidayDate.ToString("dd-MMM-yyyy")</td>
+                <td>@holiday.HolidayType</td>
+                <td>
+                    @(holiday.IsActive ? "Active" : "Inactive")
+                </td>
+                <td>
+                    <a asp-action="Edit"
+                       asp-route-id="@holiday.Id"
+                       class="btn btn-sm btn-warning">
+                        Edit
+                    </a>
+
+                    @if (holiday.IsActive)
+                    {
+                        <form asp-action="Deactivate"
+                              asp-route-id="@holiday.Id"
+                              method="post"
+                              style="display:inline">
+
+                            <button type="submit"
+                                    class="btn btn-sm btn-danger"
+                                    onclick="return confirm('Are you sure you want to deactivate this holiday?')">
+                                Deactivate
+                            </button>
+
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

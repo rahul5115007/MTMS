@@ -1,0 +1,67 @@
+﻿@model MTMS.Domain.Entities.MetroLine
+
+@{
+    ViewData["Title"] = "Add Metro Line";
+}
+
+<div class="container mt-4">
+
+    <h2>Add Metro Line</h2>
+
+    <form asp-action="Create" method="post">
+
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly"
+             class="text-danger mb-3">
+        </div>
+
+        <div class="form-group mb-3">
+            <label asp-for="LineCode" class="form-label">
+                Line Code
+            </label>
+
+            <input asp-for="LineCode" class="form-control" />
+
+            <span asp-validation-for="LineCode"
+                  class="text-danger">
+            </span>
+        </div>
+
+        <div class="form-group mb-3">
+            <label asp-for="LineName" class="form-label">
+                Line Name
+            </label>
+
+            <input asp-for="LineName" class="form-control" />
+
+            <span asp-validation-for="LineName"
+                  class="text-danger">
+            </span>
+        </div>
+
+        <div class="form-check mb-3">
+            <input asp-for="IsActive" class="form-check-input" />
+
+            <label asp-for="IsActive" class="form-check-label">
+                Active
+            </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Save Metro Line
+        </button>
+
+        <a asp-action="Index" class="btn btn-secondary">
+            Cancel
+        </a>
+
+    </form>
+
+</div>
+
+@section Scripts {
+    @{
+        await Html.RenderPartialAsync("_ValidationScriptsPartial");
+    }
+}

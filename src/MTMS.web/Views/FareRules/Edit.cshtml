@@ -1,0 +1,77 @@
+﻿@model MTMS.Domain.Entities.FareRule
+
+@{
+    ViewData["Title"] = "Edit Fare Rule";
+}
+
+<h2>Edit Fare Rule</h2>
+
+<p>Policy: <strong>@ViewBag.PolicyName</strong></p>
+
+<form asp-action="Edit" method="post">
+
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="FarePolicyId" />
+
+    <div asp-validation-summary="ModelOnly"
+         class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="RuleCode" class="form-label"></label>
+        <input asp-for="RuleCode" class="form-control" />
+        <span asp-validation-for="RuleCode"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="RuleName" class="form-label"></label>
+        <input asp-for="RuleName" class="form-control" />
+        <span asp-validation-for="RuleName"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Description" class="form-label"></label>
+        <textarea asp-for="Description"
+                  class="form-control"></textarea>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="RuleValue" class="form-label"></label>
+        <input asp-for="RuleValue"
+               type="number"
+               step="0.01"
+               class="form-control" />
+        <span asp-validation-for="RuleValue"
+              class="text-danger"></span>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="RuleUnit" class="form-label"></label>
+        <select asp-for="RuleUnit" class="form-select">
+            <option value="Minutes">Minutes</option>
+            <option value="INR">INR</option>
+            <option value="Percentage">Percentage</option>
+            <option value="Hours">Hours</option>
+            <option value="Days">Days</option>
+        </select>
+    </div>
+
+    <div class="form-check mb-3">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label">
+            Active
+        </label>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Update
+    </button>
+
+    <a asp-action="Index"
+       asp-route-policyId="@Model.FarePolicyId"
+       class="btn btn-secondary">
+        Cancel
+    </a>
+
+</form>

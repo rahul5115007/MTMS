@@ -1,0 +1,74 @@
+﻿@model List<MTMS.Domain.Entities.FareRule>
+
+@{
+    ViewData["Title"] = "Fare Rules";
+}
+
+<h2>Fare Rules - @ViewBag.PolicyName</h2>
+
+<p>
+    <a asp-controller="FarePolicies"
+       asp-action="Index"
+       class="btn btn-secondary">
+        Back to Policies
+    </a>
+
+    <a asp-action="Create"
+       asp-route-policyId="@ViewBag.PolicyId"
+       class="btn btn-primary">
+        Add Fare Rule
+    </a>
+</p>
+
+<table class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>Rule Code</th>
+            <th>Rule Name</th>
+            <th>Description</th>
+            <th>Rule Value</th>
+            <th>Unit</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        @foreach (var rule in Model)
+        {
+            <tr>
+                <td>@rule.RuleCode</td>
+                <td>@rule.RuleName</td>
+                <td>@rule.Description</td>
+                <td>@rule.RuleValue</td>
+                <td>@rule.RuleUnit</td>
+                <td>@(rule.IsActive ? "Active" : "Inactive")</td>
+                <td>
+                    <a asp-action="Edit"
+                       asp-route-id="@rule.Id"
+                       class="btn btn-sm btn-warning">
+                        Edit
+                    </a>
+
+                    <form asp-action="Delete"
+                          method="post"
+                          style="display:inline">
+                        <input type="hidden"
+                               name="id"
+                               value="@rule.Id" />
+
+                        <input type="hidden"
+                               name="policyId"
+                               value="@ViewBag.PolicyId" />
+
+                        <button type="submit"
+                                class="btn btn-sm btn-danger"
+                                onclick="return confirm('Delete this fare rule?')">
+                            Delete
+                        </button>
+                    </form>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

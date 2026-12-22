@@ -1,0 +1,49 @@
+﻿@{
+    ViewData["Title"] = "Gate Validation";
+}
+
+<h2>Gate Validation</h2>
+
+<form asp-controller="Gate" asp-action="Validate" method="post">
+    @Html.AntiForgeryToken()
+
+    <div class="mb-3">
+        <label for="gateStationId" class="form-label">
+            Gate Station
+        </label>
+
+        <select name="gateStationId"
+                id="gateStationId"
+                class="form-select"
+                asp-items="ViewBag.Stations"
+                required>
+            <option value="">Select gate station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label for="tokenNumber" class="form-label">
+            Token Number
+        </label>
+
+        <input type="text"
+               name="tokenNumber"
+               id="tokenNumber"
+               class="form-control"
+               value="@ViewBag.TokenNumber"
+               required />
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Validate Token
+    </button>
+</form>
+
+@if (ViewBag.Message != null)
+{
+    <div class="alert @(ViewBag.IsSuccess == true
+         ? "alert-success"
+         : "alert-danger") mt-3">
+        @ViewBag.Message
+    </div>
+}

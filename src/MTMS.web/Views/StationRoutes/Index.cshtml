@@ -1,0 +1,62 @@
+﻿@model List<MTMS.Domain.Entities.StationRoute>
+
+@{
+    ViewData["Title"] = "Station Routes";
+}
+
+<h2>Station Routes</h2>
+
+<p>
+    <a asp-action="Create" class="btn btn-primary">
+        Add Station Route
+    </a>
+</p>
+
+<table class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>From Station</th>
+            <th>To Station</th>
+            <th>Distance (KM)</th>
+            <th>Status</th>
+            <th>Action</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        @foreach (var route in Model)
+        {
+            <tr>
+                <td>@route.FromStation.StationName</td>
+                <td>@route.ToStation.StationName</td>
+                <td>@route.DistanceKm</td>
+                <td>
+                    @(route.IsActive ? "Active" : "Inactive")
+                </td>
+                <td>
+                    <a asp-action="Edit"
+                       asp-route-id="@route.Id"
+                       class="btn btn-sm btn-warning">
+                        Edit
+                    </a>
+
+                    @if (route.IsActive)
+                    {
+                        <form asp-action="Deactivate"
+                              asp-route-id="@route.Id"
+                              method="post"
+                              style="display:inline">
+
+                            <button type="submit"
+                                    class="btn btn-sm btn-danger"
+                                    onclick="return confirm('Are you sure you want to deactivate this route?')">
+                                Deactivate
+                            </button>
+
+                        </form>
+                    }
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

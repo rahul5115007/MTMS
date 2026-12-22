@@ -1,0 +1,54 @@
+﻿@model List<MTMS.Domain.Entities.Station>
+
+@{
+    ViewData["Title"] = "Interchange Stations";
+}
+
+<div class="container mt-4">
+    <h2>Interchange Stations</h2>
+
+    <p class="text-muted">
+        Stations connected to two or more metro lines.
+    </p>
+
+    @if (Model.Any())
+    {
+        <table class="table table-bordered table-striped">
+            <thead class="table-dark">
+                <tr>
+                    <th>Station Code</th>
+                    <th>Station Name</th>
+                    <th>Connected Metro Lines</th>
+                    <th>Total Lines</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var station in Model)
+                {
+                    <tr>
+                        <td>@station.StationCode</td>
+                        <td>@station.StationName</td>
+                        <td>
+                            @foreach (var assignment in station.StationLines)
+                            {
+                                <span class="badge bg-primary me-1">
+                                    @assignment.MetroLine.LineName
+                                </span>
+                            }
+                        </td>
+                        <td>
+                            @station.StationLines.Count
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            No interchange stations found.
+        </div>
+    }
+</div>

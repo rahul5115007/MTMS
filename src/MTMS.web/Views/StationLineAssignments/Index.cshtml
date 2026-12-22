@@ -1,0 +1,65 @@
+﻿@model List<MTMS.Domain.Entities.Station>
+
+@{
+    ViewData["Title"] = "Station Line Assignments";
+}
+
+<div class="container mt-4">
+
+    <h2>Station–Metro Line Assignments</h2>
+
+    <p class="text-muted">
+        View and manage metro lines assigned to each station.
+    </p>
+
+    <table class="table table-bordered table-striped">
+
+        <thead class="table-dark">
+            <tr>
+                <th>Station Code</th>
+                <th>Station Name</th>
+                <th>Assigned Metro Lines</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+
+        <tbody>
+            @foreach (var station in Model)
+            {
+                <tr>
+                    <td>@station.StationCode</td>
+
+                    <td>@station.StationName</td>
+
+                    <td>
+                        @if (station.StationLines.Any())
+                        {
+                            @foreach (var assignment in station.StationLines)
+                            {
+                                <span class="badge bg-primary me-1">
+                                    @assignment.MetroLine.LineName
+                                </span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="text-muted">
+                                No line assigned
+                            </span>
+                        }
+                    </td>
+
+                    <td>
+                        <a asp-action="Assign"
+                           asp-route-id="@station.Id"
+                           class="btn btn-sm btn-primary">
+                            Manage Lines
+                        </a>
+                    </td>
+                </tr>
+            }
+        </tbody>
+
+    </table>
+
+</div>

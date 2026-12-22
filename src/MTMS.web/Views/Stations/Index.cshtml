@@ -1,0 +1,79 @@
+﻿
+@model List<MTMS.Domain.Entities.Station>
+
+@{
+    ViewData["Title"] = "Metro Stations";
+}
+
+<h2>Metro Stations</h2>
+
+
+<form asp-action="Index" method="get" class="mb-3">
+    <div class="input-group">
+        <input type="text"
+               name="searchTerm"
+               value="@ViewBag.SearchTerm"
+               class="form-control"
+               placeholder="Search by station name or code..." />
+
+        <button type="submit" class="btn btn-primary">
+            Search
+        </button>
+
+        <a asp-action="Index" class="btn btn-secondary">
+            Clear
+        </a>
+    </div>
+</form>
+
+
+<p>
+    <a href="#" class="btn btn-primary">Add New Station</a>
+</p>
+
+<table class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>ID</th>
+            <th>Station Code</th>
+            <th>Station Name</th>
+            <th>Metro Line</th>
+            <th>Status</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var station in Model)
+        {
+            <tr>
+                <td>@station.Id</td>
+                <td>@station.StationCode</td>
+                <td>@station.StationName</td>
+                @* <td>@station.LineName</td> *@
+                <td>@(station.IsActive ? "Active" : "Inactive")</td>
+                <td>
+                    <a asp-action="Edit"
+                    asp-route-id="@station.Id"
+                    class="btn btn-sm btn-warning">
+                    Edit
+                        @if (station.IsActive)
+                        {
+                            <form asp-action="Deactivate"
+                                  asp-route-id="@station.Id"
+                                  method="post"
+                                  style="display:inline;"
+                                  onsubmit="return confirm('Are you sure you want to deactivate this station?');">
+
+                                @Html.AntiForgeryToken()
+
+                                <button type="submit" class="btn btn-sm btn-danger">
+                                    Deactivate
+                                </button>
+                            </form>
+                        }
+                </a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

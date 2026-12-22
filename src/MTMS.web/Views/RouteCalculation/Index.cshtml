@@ -1,0 +1,73 @@
+﻿@model MTMS.Web.ViewModels.RouteCalculationViewModel
+
+@{
+    ViewData["Title"] = "Shortest Route Calculation";
+}
+
+<h2>Shortest Route Calculation</h2>
+
+<hr />
+
+<form asp-action="Calculate" method="post">
+
+    <div class="mb-3">
+        <label asp-for="OriginStationId" class="form-label">
+            Origin Station
+        </label>
+
+        <select asp-for="OriginStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Origin Station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="DestinationStationId" class="form-label">
+            Destination Station
+        </label>
+
+        <select asp-for="DestinationStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Destination Station</option>
+        </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Calculate Shortest Route
+    </button>
+
+</form>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-warning mt-3">
+        @Model.ErrorMessage
+    </div>
+}
+
+@if (Model.Result != null)
+{
+    <div class="card mt-4">
+        <div class="card-header">
+            Shortest Route Result
+        </div>
+
+        <div class="card-body">
+
+            <h5>Total Distance</h5>
+            <p>@Model.Result.TotalDistanceKm km</p>
+
+            <h5>Station Sequence</h5>
+
+            <ol>
+                @foreach (var station in Model.Result.StationNames)
+                {
+                    <li>@station</li>
+                }
+            </ol>
+
+        </div>
+    </div>
+}

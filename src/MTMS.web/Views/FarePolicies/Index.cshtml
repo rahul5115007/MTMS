@@ -1,0 +1,103 @@
+﻿@model List<MTMS.Domain.Entities.FarePolicy>
+
+@{
+    ViewData["Title"] = "Fare Policies";
+}
+
+<div class="container mt-4">
+    <h2>Fare Policy Management</h2>
+
+    <p class="text-muted">
+        Create and manage configurable metro fare policies.
+    </p>
+
+    <div class="mb-3">
+        <a asp-action="Create" class="btn btn-primary">
+            Add Fare Policy
+        </a>
+    </div>
+
+    @if (Model.Any())
+    {
+        <table class="table table-bordered table-striped">
+            <thead class="table-dark">
+                <tr>
+                    <th>Policy Name</th>
+                    <th>Fare Product</th>
+                    <th>Effective From</th>
+                    <th>Effective To</th>
+                    <th>Fare Slabs</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var policy in Model)
+                {
+                    <tr>
+                        <td>@policy.PolicyName</td>
+                        <td>@policy.FareProduct</td>
+                        <td>@policy.EffectiveFrom.ToString("dd-MMM-yyyy")</td>
+                        <td>
+                            @(policy.EffectiveTo?.ToString("dd-MMM-yyyy") ?? "No end date")
+                        </td>
+                        <td>@policy.FareSlabs.Count</td>
+                        <td>
+                            @if (policy.IsActive)
+                            {
+                                <span class="badge bg-success">Active</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary">Inactive</span>
+                            }
+                        </td>
+                        <td>
+                            <a asp-action="Edit"
+                               asp-route-id="@policy.Id"
+                               class="btn btn-sm btn-warning">
+                                Edit
+                            </a>
+
+                            @if (policy.IsActive)
+                            {
+                                <form asp-action="Deactivate"
+                                      asp-route-id="@policy.Id"
+                                      method="post"
+                                      style="display:inline">
+                                    @Html.AntiForgeryToken()
+
+                                    <button type="submit"
+                                            class="btn btn-sm btn-danger"
+                                            onclick="return confirm('Deactivate this policy?')">
+                                        Deactivate
+                                    </button>
+                                </form>
+                            }
+
+                            <a asp-controller="FareSlabs"
+                               asp-action="Index"
+                               asp-route-policyId="@policy.Id"
+                               class="btn btn-sm btn-info">
+                                Manage Slabs
+                            </a>
+                            <a asp-controller="FareRules"
+                               asp-action="Index"
+                               asp-route-policyId="@policy.Id"
+                               class="btn btn-sm btn-success">
+                                Manage Rules
+                            </a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            No fare policies have been created yet.
+        </div>
+    }
+</div>

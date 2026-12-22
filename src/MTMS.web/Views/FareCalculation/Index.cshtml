@@ -1,0 +1,111 @@
+﻿@model MTMS.Web.ViewModels.FareCalculationViewModel
+
+@{
+    ViewData["Title"] = "Fare Calculation";
+}
+
+<h2>Fare Calculation</h2>
+
+<hr />
+
+<form asp-action="Calculate" method="post">
+
+    <div class="mb-3">
+        <label asp-for="OriginStationId" class="form-label">
+            Origin Station
+        </label>
+
+        <select asp-for="OriginStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Origin Station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="DestinationStationId" class="form-label">
+            Destination Station
+        </label>
+
+        <select asp-for="DestinationStationId"
+                asp-items="Model.Stations"
+                class="form-select">
+            <option value="">Select Destination Station</option>
+        </select>
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="JourneyDate" class="form-label">
+            Journey Date
+        </label>
+
+        <input asp-for="JourneyDate"
+               type="date"
+               class="form-control" />
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="FareProduct" class="form-label">
+            Fare Product
+        </label>
+
+        <select asp-for="FareProduct"
+                asp-items="Model.FareProducts"
+                class="form-select">
+        </select>
+    </div>
+
+    <button type="submit" class="btn btn-primary">
+        Calculate Fare
+    </button>
+
+</form>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-warning mt-3">
+        @Model.ErrorMessage
+    </div>
+}
+
+@if (Model.Result != null)
+{
+    <div class="card mt-4">
+        <div class="card-header">
+            Fare Calculation Result
+        </div>
+
+        <div class="card-body">
+
+            <p>
+                <strong>Policy:</strong>
+                @Model.Result.PolicyName
+            </p>
+
+            <p>
+                <strong>Fare Product:</strong>
+                @Model.Result.FareProduct
+            </p>
+
+            <p>
+                <strong>Journey Category:</strong>
+                @Model.Result.FareCategory
+            </p>
+
+            <p>
+                <strong>Distance:</strong>
+                @Model.Result.TotalDistanceKm km
+            </p>
+
+            <p>
+                <strong>Route:</strong>
+                @string.Join(" → ", Model.Result.StationNames)
+            </p>
+
+            <h4 class="text-success">
+                Fare: ₹@Model.Result.FareAmount
+            </h4>
+
+        </div>
+    </div>
+}

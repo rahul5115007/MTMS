@@ -1,0 +1,87 @@
+﻿@model MTMS.Web.ViewModels.MetroLineStationsViewModel
+
+@{
+    ViewData["Title"] = "Metro Line Stations";
+}
+
+<div class="container mt-4">
+    <h2>Metro Line-wise Station Listing</h2>
+
+    <p class="text-muted">
+        Select a metro line to view its connected stations.
+    </p>
+
+    <form method="get" asp-action="Index">
+        <div class="row mb-4">
+            <div class="col-md-5">
+                <select name="lineId" class="form-select">
+                    <option value="">-- Select Metro Line --</option>
+
+                    @foreach (var line in Model.AvailableLines)
+                    {
+                        <option value="@line.Id"
+                                selected="@(Model.SelectedLineId == line.Id)">
+                            @line.LineName (@line.LineCode)
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-primary">
+                    View Stations
+                </button>
+            </div>
+        </div>
+    </form>
+
+    @if (Model.SelectedLineId.HasValue)
+    {
+        <h4 class="mb-3">
+            Stations on @Model.SelectedLineName
+        </h4>
+
+        @if (Model.Stations.Any())
+        {
+            <table class="table table-bordered table-striped">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Station Code</th>
+                        <th>Station Name</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var station in Model.Stations)
+                    {
+                        <tr>
+                            <td>@station.StationCode</td>
+                            <td>@station.StationName</td>
+                            <td>
+                                @if (station.IsActive)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Inactive</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+
+            <p>
+                <strong>Total Stations:</strong> @Model.Stations.Count
+            </p>
+        }
+        else
+        {
+            <div class="alert alert-info">
+                No stations are assigned to this metro line.
+            </div>
+        }
+    }
+</div>

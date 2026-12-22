@@ -1,0 +1,70 @@
+﻿@model MTMS.Domain.Entities.TokenTransaction
+
+@{
+    ViewData["Title"] = "Token Details";
+}
+
+<h2>Token Details</h2>
+
+<hr />
+
+<div class="card">
+    <div class="card-header">
+        Token Information
+    </div>
+
+    <div class="card-body">
+
+        <h4 class="text-primary">
+            @Model.TokenNumber
+        </h4>
+
+        <hr />
+
+        <dl class="row">
+
+            <dt class="col-sm-4">Origin Station</dt>
+            <dd class="col-sm-8">@Model.OriginStationName</dd>
+
+            <dt class="col-sm-4">Destination Station</dt>
+            <dd class="col-sm-8">@Model.DestinationStationName</dd>
+
+            <dt class="col-sm-4">Distance</dt>
+            <dd class="col-sm-8">@Model.DistanceKm km</dd>
+
+            <dt class="col-sm-4">Fare Amount</dt>
+            <dd class="col-sm-8">₹@Model.FareAmount</dd>
+
+            <dt class="col-sm-4">Fare Product</dt>
+            <dd class="col-sm-8">@Model.FareProduct</dd>
+
+            <dt class="col-sm-4">Policy Name</dt>
+            <dd class="col-sm-8">@Model.PolicyName</dd>
+
+            <dt class="col-sm-4">Journey Date</dt>
+            <dd class="col-sm-8">@Model.JourneyDate.ToString("dd-MMM-yyyy")</dd>
+
+            <dt class="col-sm-4">Issued At</dt>
+            <dd class="col-sm-8">@Model.IssuedAt.ToString("dd-MMM-yyyy HH:mm:ss")</dd>
+
+            <dt class="col-sm-4">Payment Method</dt>
+            <dd class="col-sm-8">@Model.PaymentMethod</dd>
+
+            <dt class="col-sm-4">Status</dt>
+            <dd class="col-sm-8">@Model.Status</dd>
+
+            <dt class="col-sm-4">Used At</dt>
+            <dd class="col-sm-8">
+                @(Model.UsedAt.HasValue
+                    ? Model.UsedAt.Value.ToString("dd-MMM-yyyy HH:mm:ss")
+                    : "Not used")
+            </dd>
+
+        </dl>
+
+        <a asp-action="Index" class="btn btn-secondary">
+            Back to Token Management
+        </a>
+
+    </div>
+</div>

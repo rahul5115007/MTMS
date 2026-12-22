@@ -1,0 +1,76 @@
+﻿@model MTMS.Domain.Entities.FarePolicy
+
+@{
+    ViewData["Title"] = "Edit Fare Policy";
+}
+
+<div class="container mt-4">
+    <h2>Edit Fare Policy</h2>
+
+    <form asp-action="Edit" method="post">
+        @Html.AntiForgeryToken()
+
+        <input type="hidden" asp-for="Id" />
+
+        <div asp-validation-summary="All"
+             class="text-danger mb-3"></div>
+
+        <div class="mb-3">
+            <label asp-for="PolicyName" class="form-label">
+                Policy Name
+            </label>
+            <input asp-for="PolicyName" class="form-control" />
+            <span asp-validation-for="PolicyName"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="FareProduct" class="form-label">
+                Fare Product
+            </label>
+            <select asp-for="FareProduct" class="form-select">
+                <option value="Standard">Standard Metro</option>
+                <option value="Airport Express">Airport Express</option>
+            </select>
+            <span asp-validation-for="FareProduct"
+                  class="text-danger"></span>
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="EffectiveFrom" class="form-label">
+                Effective From
+            </label>
+            <input asp-for="EffectiveFrom"
+                   type="date"
+                   asp-format="{0:yyyy-MM-dd}"
+                   class="form-control" />
+        </div>
+
+        <div class="mb-3">
+            <label asp-for="EffectiveTo" class="form-label">
+                Effective To (Optional)
+            </label>
+            <input asp-for="EffectiveTo"
+                   type="date"
+                   asp-format="{0:yyyy-MM-dd}"
+                   class="form-control" />
+        </div>
+
+        <div class="form-check mb-3">
+            <input asp-for="IsActive"
+                   class="form-check-input"
+                   type="checkbox" />
+            <label asp-for="IsActive" class="form-check-label">
+                Active Policy
+            </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Update Policy
+        </button>
+
+        <a asp-action="Index" class="btn btn-secondary">
+            Cancel
+        </a>
+    </form>
+</div>

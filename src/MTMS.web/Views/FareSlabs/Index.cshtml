@@ -1,0 +1,89 @@
+﻿@model List<MTMS.Domain.Entities.FareSlab>
+
+@{
+    ViewData["Title"] = "Fare Slabs";
+}
+
+<div class="container mt-4">
+    <h2>Fare Slab Management</h2>
+
+    <h5 class="text-muted">
+        Policy: @ViewBag.PolicyName
+    </h5>
+
+    <div class="mb-3 mt-3">
+        <a asp-controller="FarePolicies"
+           asp-action="Index"
+           class="btn btn-secondary">
+            Back to Policies
+        </a>
+
+        <a asp-action="Create"
+           asp-route-policyId="@ViewBag.PolicyId"
+           class="btn btn-primary">
+            Add Fare Slab
+        </a>
+    </div>
+
+    @if (Model.Any())
+    {
+        <table class="table table-bordered table-striped">
+            <thead class="table-dark">
+                <tr>
+                    <th>Minimum Distance (km)</th>
+                    <th>Maximum Distance (km)</th>
+                    <th>Weekday Fare</th>
+                    <th>Sunday/Holiday Fare</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @foreach (var slab in Model)
+                {
+                    <tr>
+                        <td>@slab.MinimumDistanceKm</td>
+                        <td>
+                            @(slab.MaximumDistanceKm?.ToString() ?? "Above")
+                        </td>
+                        <td>₹@slab.WeekdayFare</td>
+                        <td>₹@slab.SundayHolidayFare</td>
+                        <td>
+                            <a asp-action="Edit"
+                               asp-route-id="@slab.Id"
+                               class="btn btn-sm btn-warning">
+                                Edit
+                            </a>
+
+                            <form asp-action="Delete"
+                                  method="post"
+                                  style="display:inline">
+                                @Html.AntiForgeryToken()
+
+                                <input type="hidden"
+                                       name="id"
+                                       value="@slab.Id" />
+
+                                <input type="hidden"
+                                       name="policyId"
+                                       value="@slab.FarePolicyId" />
+
+                                <button type="submit"
+                                        class="btn btn-sm btn-danger"
+                                        onclick="return confirm('Delete this fare slab?')">
+                                    Delete
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div class="alert alert-info">
+            No fare slabs have been added to this policy yet.
+        </div>
+    }
+</div>
