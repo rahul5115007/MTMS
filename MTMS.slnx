@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".gitignore" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/MTMS.Application/MTMS.Application.csproj" />
     <Project Path="src/MTMS.Domain/MTMS.Domain.csproj" />
@@ -6,6 +9,7 @@
     <Project Path="src/MTMS.web/MTMS.web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/MTMS.E2ETests/MTMS.E2ETests.csproj" Id="b7cf2c08-0c47-4991-ba6f-04475df5111f" />
     <Project Path="tests/MTMS.IntegrationTests/MTMS.IntegrationTests.csproj" />
     <Project Path="tests/MTMS.UnitTests/MTMS.UnitTests.csproj" />
   </Folder>
