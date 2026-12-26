@@ -1,0 +1,6 @@
+@MTMS.API_HostAddress = http://localhost:5215
+
+GET {{MTMS.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

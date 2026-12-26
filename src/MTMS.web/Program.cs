@@ -5,16 +5,16 @@ using MTMS.Infrastructure.Data;
 using MTMS.Infrastructure.Identity;
 using MTMS.Application.Interfaces;
 using MTMS.Infrastructure.Services;
+using MTMS.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
-// 1. DATABASE CONFIGURATION
+// SHARED INFRASTRUCTURE CONFIGURATION
 // ==========================================
 
-builder.Services.AddDbContext<MTMSDbContext>(options =>
-    options.UseSqlServer(
-        builder.Configuration.GetConnectionString("MTMSConnection")));
+builder.Services.AddMTMSInfrastructure(
+    builder.Configuration);
 
 // ==========================================
 // 2. ASP.NET CORE IDENTITY CONFIGURATION
@@ -61,23 +61,6 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
 });
 
-// ==========================================
-// 3. EXISTING MTMS SERVICE REGISTRATIONS
-// ==========================================
-
-builder.Services.AddScoped<IStationService, StationService>();
-builder.Services.AddScoped<IMetroLineService, MetroLineService>();
-builder.Services.AddScoped<IStationLineService, StationLineService>();
-builder.Services.AddScoped<IFarePolicyService, FarePolicyService>();
-builder.Services.AddScoped<IFareSlabService, FareSlabService>();
-builder.Services.AddScoped<IFareRuleService, FareRuleService>();
-builder.Services.AddScoped<IHolidayCalendarService, HolidayCalendarService>();
-builder.Services.AddScoped<IStationRouteService, StationRouteService>();
-builder.Services.AddScoped<IRouteCalculationService, RouteCalculationService>();
-builder.Services.AddScoped<IFareCalculationService, FareCalculationService>();
-builder.Services.AddScoped<ITokenIssuanceService, TokenIssuanceService>();
-builder.Services.AddScoped<ITokenManagementService, TokenManagementService>();
-builder.Services.AddScoped<IGateValidationService, GateValidationService>();
 
 // ==========================================
 // 4. MVC CONFIGURATION

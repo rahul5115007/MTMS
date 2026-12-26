@@ -3,6 +3,7 @@
     <File Path=".gitignore" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/MTMS.API/MTMS.API.csproj" />
     <Project Path="src/MTMS.Application/MTMS.Application.csproj" />
     <Project Path="src/MTMS.Domain/MTMS.Domain.csproj" />
     <Project Path="src/MTMS.Infrastructure/MTMS.Infrastructure.csproj" />
