@@ -6,13 +6,13 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "MTMS.Web/1.0.0": {
+      "MTMS.web/1.0.0": {
         "dependencies": {
           "MTMS.Application": "1.0.0",
           "MTMS.Infrastructure": "1.0.0"
         },
         "runtime": {
-          "MTMS.Web.dll": {}
+          "MTMS.web.dll": {}
         }
       },
       "Azure.Core/1.50.0": {
@@ -478,7 +478,7 @@
     }
   },
   "libraries": {
-    "MTMS.Web/1.0.0": {
+    "MTMS.web/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

@@ -1,8 +1,145 @@
 ﻿@{
-    ViewData["Title"] = "Home Page";
+    ViewData["Title"] = "MTMS Dashboard";
+    bool isAdmin = User.IsInRole("Admin");
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<div class="container-fluid py-4">
+
+    <div class="mb-4">
+        <h2 class="fw-bold">MTMS Dashboard</h2>
+        <p class="text-muted">
+            Metro Token Management System
+        </p>
+        <span class="badge bg-primary">
+            @(isAdmin ? "Administrator" : "Operator")
+        </span>
+    </div>
+
+    @if (isAdmin)
+    {
+        <h4 class="mb-3">Master Data Management</h4>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="Stations" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Stations
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="MetroLines" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Metro Lines
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="MetroLineStations" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Metro Line Stations
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="StationLineAssignments" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Station-Line Assignments
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="StationRoutes" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Station Routes
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="InterchangeStations" asp-action="Index"
+                   class="btn btn-outline-primary w-100 p-3">
+                    Interchange Stations
+                </a>
+            </div>
+        </div>
+
+        <h4 class="mb-3">Fare Configuration</h4>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="FarePolicies" asp-action="Index"
+                   class="btn btn-outline-success w-100 p-3">
+                    Fare Policies
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="HolidayCalendar" asp-action="Index"
+                   class="btn btn-outline-success w-100 p-3">
+                    Holiday Calendar
+                </a>
+            </div>
+        </div>
+    }
+
+    <h4 class="mb-3">Operations</h4>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4 col-lg-3">
+            <a asp-controller="FareCalculation" asp-action="Index"
+               class="btn btn-outline-info w-100 p-3">
+                Fare Calculation
+            </a>
+        </div>
+
+        <div class="col-md-4 col-lg-3">
+            <a asp-controller="RouteCalculation" asp-action="Index"
+               class="btn btn-outline-info w-100 p-3">
+                Route Calculation
+            </a>
+        </div>
+
+        <div class="col-md-4 col-lg-3">
+            <a asp-controller="TokenIssuance" asp-action="Index"
+               class="btn btn-outline-info w-100 p-3">
+                Token Issuance
+            </a>
+        </div>
+
+        <div class="col-md-4 col-lg-3">
+            <a asp-controller="TokenManagement" asp-action="Index"
+               class="btn btn-outline-info w-100 p-3">
+                Token Management
+            </a>
+        </div>
+
+        <div class="col-md-4 col-lg-3">
+            <a asp-controller="Gate" asp-action="Index"
+               class="btn btn-outline-info w-100 p-3">
+                Gate Validation
+            </a>
+        </div>
+    </div>
+
+    @if (isAdmin)
+    {
+        <h4 class="mb-3">Administration</h4>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="UserManagement" asp-action="Index"
+                   class="btn btn-outline-danger w-100 p-3">
+                    User Management
+                </a>
+            </div>
+
+            <div class="col-md-4 col-lg-3">
+                <a asp-controller="UserManagement" asp-action="AuditLogs"
+                   class="btn btn-outline-danger w-100 p-3">
+                    User Audit Logs
+                </a>
+            </div>
+        </div>
+    }
+
 </div>
