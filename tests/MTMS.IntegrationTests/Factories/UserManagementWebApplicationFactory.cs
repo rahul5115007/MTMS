@@ -1,19 +1,18 @@
-﻿
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.TestHost;
+﻿using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using MTMS.IntegrationTests.Authentication;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.AspNetCore.Antiforgery;
+using MTMS.IntegrationTests.Authentication;
+using MTMS.Web;
 
 namespace MTMS.IntegrationTests.Factories;
 
 public class UserManagementWebApplicationFactory
-    : WebApplicationFactory<Program>
+    : WebApplicationFactory<WebAssemblyMarker>
 {
     private readonly string _connectionString;
 
@@ -59,7 +58,6 @@ public class UserManagementWebApplicationFactory
             // Test-only antiforgery bypass.
             services.RemoveAll<IAntiforgery>();
             services.AddSingleton<IAntiforgery, TestAntiforgery>();
-        
-    });
+        });
     }
 }

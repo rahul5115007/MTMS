@@ -1,22 +1,83 @@
 
+using System.Security.Claims;
 using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
+
 using Asp.Versioning;
+
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.Tokens;
+
+using MTMS.API.Configuration;
+using MTMS.API.Services;
 using MTMS.Infrastructure;
+using MTMS.Infrastructure.Data;
+using MTMS.Infrastructure.Identity;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure structured JSON logging.
+// =====================================================
+// 1. JWT SETTINGS
+// =====================================================
+
+builder.Services.Configure<JwtSettings>(
+    builder.Configuration.GetSection("JwtSettings"));
+
+var jwtSettings = builder.Configuration
+    .GetRequiredSection("JwtSettings")
+    .Get<JwtSettings>()
+    ?? throw new InvalidOperationException(
+        "JWT settings are missing.");
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Issuer) ||
+    string.IsNullOrWhiteSpace(jwtSettings.Audience) ||
+    string.IsNullOrWhiteSpace(jwtSettings.SecretKey))
+{
+    throw new InvalidOperationException(
+        "JWT issuer, audience and secret key must be configured.");
+}
+
+byte[] keyBytes;
+
+try
+{
+    keyBytes = Convert.FromBase64String(jwtSettings.SecretKey);
+}
+catch (FormatException)
+{
+    throw new InvalidOperationException(
+        "JWT secret key must be a valid Base64 value.");
+}
+
+if (keyBytes.Length < 32)
+{
+    throw new InvalidOperationException(
+        "JWT secret key must contain at least 32 bytes.");
+}
+
+var signingKey = new SymmetricSecurityKey(keyBytes);
+
+// =====================================================
+// 2. LOGGING AND ERROR HANDLING
+// =====================================================
+
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole();
 
-// Register standard API error responses.
 builder.Services.AddProblemDetails();
 
-// Register API controllers.
-builder.Services.AddControllers();
+// =====================================================
+// 3. CONTROLLERS AND OPENAPI
+// =====================================================
 
-// Configure CORS.
+builder.Services.AddControllers();
+builder.Services.AddOpenApi();
+
+// =====================================================
+// 4. CORS
+// =====================================================
+
 var allowedOrigins = builder.Configuration
     .GetSection("Cors:AllowedOrigins")
     .Get<string[]>() ?? [];
@@ -32,7 +93,10 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Configure global API rate limiting.
+// =====================================================
+// 5. RATE LIMITING
+// =====================================================
+
 builder.Services.AddRateLimiter(options =>
 {
     options.GlobalLimiter =
@@ -54,39 +118,136 @@ builder.Services.AddRateLimiter(options =>
         StatusCodes.Status429TooManyRequests;
 });
 
-// Configure API versioning.
+// =====================================================
+// 6. API VERSIONING
+// =====================================================
+
 builder.Services
     .AddApiVersioning(options =>
     {
         options.DefaultApiVersion = new ApiVersion(1, 0);
-        options.AssumeDefaultVersionWhenUnspecified = true;
+        options.ApiVersionReader = new UrlSegmentApiVersionReader();
+        options.AssumeDefaultVersionWhenUnspecified = false;
         options.ReportApiVersions = true;
     })
     .AddMvc();
 
-// Register shared MTMS infrastructure.
+// =====================================================
+// 7. DATABASE AND INFRASTRUCTURE
+// =====================================================
+
 builder.Services.AddMTMSInfrastructure(
     builder.Configuration);
 
-// Register OpenAPI.
-builder.Services.AddOpenApi();
+// =====================================================
+// 8. IDENTITY
+// =====================================================
+
+builder.Services
+    .AddIdentityCore<ApplicationUser>(options =>
+    {
+        options.Lockout.MaxFailedAccessAttempts = 5;
+
+        options.Lockout.DefaultLockoutTimeSpan =
+            TimeSpan.FromMinutes(15);
+
+        options.Lockout.AllowedForNewUsers = true;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<MTMSDbContext>()
+    .AddDefaultTokenProviders();
+
+// =====================================================
+// 9. JWT AND REFRESH TOKEN SERVICES
+// =====================================================
+
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+
+builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+
+// =====================================================
+// 10. JWT AUTHENTICATION
+// =====================================================
+
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+
+        options.DefaultChallengeScheme =
+            JwtBearerDefaults.AuthenticationScheme;
+    })
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters =
+            new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidIssuer = jwtSettings.Issuer,
+
+                ValidateAudience = true,
+                ValidAudience = jwtSettings.Audience,
+
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = signingKey,
+
+                ValidateLifetime = true,
+                ClockSkew = TimeSpan.FromSeconds(30),
+
+                NameClaimType = ClaimTypes.NameIdentifier,
+                RoleClaimType = ClaimTypes.Role
+            };
+    });
+
+// =====================================================
+// 11. AUTHORIZATION
+// =====================================================
+
+builder.Services.AddAuthorization();
+
+// =====================================================
+// 12. BUILD APPLICATION
+// =====================================================
 
 var app = builder.Build();
 
-// Configure centralized exception handling.
+// =====================================================
+// 13. EXCEPTION HANDLING
+// =====================================================
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
-// Configure HTTP pipeline.
+// =====================================================
+// 14. OPENAPI
+// =====================================================
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
+// =====================================================
+// 15. MIDDLEWARE PIPELINE
+// =====================================================
+
 app.UseHttpsRedirection();
+
 app.UseRouting();
+
 app.UseCors("MTMSCorsPolicy");
+
 app.UseRateLimiter();
+
+app.UseAuthentication();
+
+app.UseAuthorization();
+
+// =====================================================
+// 16. MAP CONTROLLERS
+// =====================================================
+
 app.MapControllers();
 
 app.Run();

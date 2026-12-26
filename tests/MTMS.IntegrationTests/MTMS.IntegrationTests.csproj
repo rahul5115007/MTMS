@@ -21,6 +21,7 @@
 		<ProjectReference Include="..\..\src\MTMS.Application\MTMS.Application.csproj" />
 		<ProjectReference Include="..\..\src\MTMS.Infrastructure\MTMS.Infrastructure.csproj" />
 		<ProjectReference Include="..\..\src\MTMS.Web\MTMS.Web.csproj" />
+		<ProjectReference Include="..\..\src\MTMS.API\MTMS.API.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

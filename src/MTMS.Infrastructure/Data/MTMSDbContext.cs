@@ -38,89 +38,146 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<UserAuditLog> UserAuditLogs { get; set; }
 
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        // Configure ASP.NET Core Identity tables first
+        // Configure ASP.NET Core Identity tables first.
         base.OnModelCreating(modelBuilder);
 
-        // Unique station code
+        // Unique station code.
         modelBuilder.Entity<Station>()
             .HasIndex(s => s.StationCode)
             .IsUnique();
 
-        // Unique metro line code
+        // Unique metro line code.
         modelBuilder.Entity<MetroLine>()
             .HasIndex(l => l.LineCode)
             .IsUnique();
 
-        // Composite primary key
+        // Composite primary key.
         modelBuilder.Entity<StationLine>()
             .HasKey(sl => new { sl.StationId, sl.MetroLineId });
 
-        // Station relationship
+        // Station relationship.
         modelBuilder.Entity<StationLine>()
             .HasOne(sl => sl.Station)
             .WithMany(s => s.StationLines)
             .HasForeignKey(sl => sl.StationId);
 
-        // Metro line relationship
+        // Metro line relationship.
         modelBuilder.Entity<StationLine>()
             .HasOne(sl => sl.MetroLine)
             .WithMany(l => l.StationLines)
             .HasForeignKey(sl => sl.MetroLineId);
 
-        // Fare policy and fare slabs
+        // Fare policy and fare slabs.
         modelBuilder.Entity<FarePolicy>()
             .HasMany(fp => fp.FareSlabs)
             .WithOne(fs => fs.FarePolicy)
             .HasForeignKey(fs => fs.FarePolicyId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Fare rule relationship
+        // Fare rule relationship.
         modelBuilder.Entity<FareRule>()
             .HasOne(fr => fr.FarePolicy)
             .WithMany()
             .HasForeignKey(fr => fr.FarePolicyId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Unique fare rule code per policy
+        // Unique fare rule code per policy.
         modelBuilder.Entity<FareRule>()
             .HasIndex(fr => new { fr.FarePolicyId, fr.RuleCode })
             .IsUnique();
 
-        // Station route: origin
+        // Station route: origin.
         modelBuilder.Entity<StationRoute>()
             .HasOne(r => r.FromStation)
             .WithMany()
             .HasForeignKey(r => r.FromStationId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Station route: destination
+        // Station route: destination.
         modelBuilder.Entity<StationRoute>()
             .HasOne(r => r.ToStation)
             .WithMany()
             .HasForeignKey(r => r.ToStationId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        // Unique token number
+        // Station route decimal precision.
+        modelBuilder.Entity<StationRoute>()
+            .Property(r => r.DistanceKm)
+            .HasPrecision(18, 2);
+
+        // Unique token number.
         modelBuilder.Entity<TokenTransaction>()
             .HasIndex(t => t.TokenNumber)
             .IsUnique();
 
-        // Token fare precision
+        // Token fare precision.
         modelBuilder.Entity<TokenTransaction>()
             .Property(t => t.FareAmount)
             .HasPrecision(10, 2);
 
-        // Token distance precision
+        // Token distance precision.
         modelBuilder.Entity<TokenTransaction>()
             .Property(t => t.DistanceKm)
             .HasPrecision(10, 2);
 
-        // Token number configuration
+        // Token number configuration.
         modelBuilder.Entity<TokenTransaction>()
             .Property(t => t.TokenNumber)
             .IsRequired()
             .HasMaxLength(50);
+
+        // Fare slab decimal precision.
+        modelBuilder.Entity<FareSlab>(entity =>
+        {
+            entity.Property(f => f.MinimumDistanceKm)
+                .HasPrecision(18, 2);
+
+            entity.Property(f => f.MaximumDistanceKm)
+                .HasPrecision(18, 2);
+
+            entity.Property(f => f.WeekdayFare)
+                .HasPrecision(18, 2);
+
+            entity.Property(f => f.SundayHolidayFare)
+                .HasPrecision(18, 2);
+        });
+
+        // Fare rule decimal precision.
+        modelBuilder.Entity<FareRule>()
+            .Property(f => f.RuleValue)
+            .HasPrecision(18, 2);
+
+        // Refresh token configuration.
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.HasKey(rt => rt.Id);
+
+            entity.Property(rt => rt.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(rt => rt.TokenHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.Property(rt => rt.ReplacedByTokenHash)
+                .HasMaxLength(64);
+
+            entity.HasIndex(rt => rt.TokenHash)
+                .IsUnique();
+
+            entity.HasIndex(rt => rt.FamilyId);
+
+            entity.HasIndex(rt => rt.UserId);
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
     }
 }
