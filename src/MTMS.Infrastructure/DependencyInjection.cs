@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<ITokenIssuanceService, TokenIssuanceService>();
         services.AddScoped<ITokenManagementService, TokenManagementService>();
         services.AddScoped<IGateValidationService, GateValidationService>();
+        services.AddScoped<IAdministrationService, AdministrationService>();
 
         return services;
     }

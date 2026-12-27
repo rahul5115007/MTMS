@@ -1,5 +1,4 @@
-﻿using System.Linq;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
 using MTMS.Infrastructure.Data;
@@ -29,12 +28,6 @@ public class StationService : IStationService
             .FirstOrDefaultAsync(s => s.Id == id);
     }
 
-    //public async Task AddStationAsync(Station station)
-    //{
-    //    await _context.Stations.AddAsync(station);
-    //    await _context.SaveChangesAsync();
-    //}
-
     public async Task AddStationAsync(Station station)
     {
         var stationCode = station.StationCode.Trim();
@@ -43,25 +36,43 @@ public class StationService : IStationService
             .AnyAsync(s => s.StationCode == stationCode);
 
         if (exists)
+        {
             throw new InvalidOperationException(
                 "This station code already exists.");
+        }
 
         station.StationCode = stationCode;
+        station.StationName = station.StationName.Trim();
 
         await _context.Stations.AddAsync(station);
         await _context.SaveChangesAsync();
     }
+
     public async Task UpdateStationAsync(Station station)
     {
         var existingStation = await _context.Stations
             .FindAsync(station.Id);
 
         if (existingStation == null)
+        {
             throw new KeyNotFoundException("Station not found.");
+        }
 
-        existingStation.StationCode = station.StationCode;
-        existingStation.StationName = station.StationName;
-        //existingStation.LineName = station.LineName;
+        var stationCode = station.StationCode.Trim();
+
+        var duplicateExists = await _context.Stations
+            .AnyAsync(s =>
+                s.Id != station.Id &&
+                s.StationCode == stationCode);
+
+        if (duplicateExists)
+        {
+            throw new InvalidOperationException(
+                "This station code already exists.");
+        }
+
+        existingStation.StationCode = stationCode;
+        existingStation.StationName = station.StationName.Trim();
         existingStation.IsActive = station.IsActive;
 
         await _context.SaveChangesAsync();
@@ -72,19 +83,17 @@ public class StationService : IStationService
         var station = await _context.Stations.FindAsync(id);
 
         if (station == null)
+        {
             throw new KeyNotFoundException("Station not found.");
+        }
 
         station.IsActive = false;
 
         await _context.SaveChangesAsync();
     }
 
-    //public Task<List<Station>> SearchStationsAsync(string searchTerm)
-    //{
-    //    throw new NotImplementedException();
-    //}
-
-    public async Task<List<Station>> SearchStationsAsync(string searchTerm)
+    public async Task<List<Station>> SearchStationsAsync(
+        string searchTerm)
     {
         return await _context.Stations
             .AsNoTracking()
@@ -93,6 +102,4 @@ public class StationService : IStationService
                 s.StationCode.Contains(searchTerm))
             .ToListAsync();
     }
-
-
 }

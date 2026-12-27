@@ -21,7 +21,7 @@ public class StationRouteService : IStationRouteService
             .Include(r => r.FromStation)
             .Include(r => r.ToStation)
             .AsNoTracking()
-            .OrderBy(r => r.FromStation.StationName)
+            .OrderBy(r => r.FromStation!.StationName)
             .ToListAsync();
     }
 
@@ -60,7 +60,9 @@ public class StationRouteService : IStationRouteService
             .FirstOrDefaultAsync(r => r.Id == route.Id);
 
         if (existing == null)
+        {
             throw new KeyNotFoundException("Route not found.");
+        }
 
         await ValidateRouteAsync(route);
 
@@ -88,11 +90,12 @@ public class StationRouteService : IStationRouteService
 
     public async Task DeactivateRouteAsync(int id)
     {
-        var route = await _context.StationRoutes
-            .FindAsync(id);
+        var route = await _context.StationRoutes.FindAsync(id);
 
         if (route == null)
+        {
             throw new KeyNotFoundException("Route not found.");
+        }
 
         route.IsActive = false;
 

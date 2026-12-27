@@ -1,8 +1,11 @@
 ﻿
 using Microsoft.EntityFrameworkCore;
-using MTMS.Domain.Entities;
 using MTMS.Infrastructure.Services;
 using MTMS.IntegrationTests.Fixtures;
+
+using HolidayCalendarEntity = MTMS.Domain.Entities.HolidayCalendar;
+
+using Xunit;
 
 namespace MTMS.IntegrationTests;
 
@@ -110,7 +113,7 @@ public class HolidayCalendarIntegrationTests
         {
             await SaveHolidayAsync(holiday);
 
-            var updatedHoliday = new HolidayCalendar
+            var updatedHoliday = new HolidayCalendarEntity
             {
                 Id = holiday.Id,
                 HolidayName = " Updated Holiday ",
@@ -221,7 +224,7 @@ public class HolidayCalendarIntegrationTests
             _fixture.Context.HolidayCalendars.AddRange(first, second);
             await _fixture.Context.SaveChangesAsync();
 
-            var updatedHoliday = new HolidayCalendar
+            var updatedHoliday = new HolidayCalendarEntity
             {
                 Id = second.Id,
                 HolidayName = "Updated Holiday",
@@ -251,7 +254,7 @@ public class HolidayCalendarIntegrationTests
         {
             await SaveHolidayAsync(holiday);
 
-            var updatedHoliday = new HolidayCalendar
+            var updatedHoliday = new HolidayCalendarEntity
             {
                 Id = holiday.Id,
                 HolidayName = "Updated Holiday",
@@ -283,7 +286,7 @@ public class HolidayCalendarIntegrationTests
     {
         var service = new HolidayCalendarService(_fixture.Context);
 
-        var holiday = new HolidayCalendar
+        var holiday = new HolidayCalendarEntity
         {
             Id = int.MaxValue,
             HolidayName = "Missing Holiday",
@@ -305,8 +308,7 @@ public class HolidayCalendarIntegrationTests
             () => service.DeactivateHolidayAsync(int.MaxValue));
     }
 
-    // 12. Allow duplicate date when existing holiday is inactive?
-    // Current service does NOT allow this.
+    // 12. Reject duplicate date when existing holiday is inactive
     [Fact]
     public async Task AddHolidayAsync_InactiveHolidaySameDate_ThrowsException()
     {
@@ -332,13 +334,13 @@ public class HolidayCalendarIntegrationTests
 
     // Helpers
 
-    private static HolidayCalendar CreateHoliday(
+    private static HolidayCalendarEntity CreateHoliday(
         string name,
         int year,
         int month,
         int day)
     {
-        return new HolidayCalendar
+        return new HolidayCalendarEntity
         {
             HolidayName = name,
             HolidayDate = new DateTime(year, month, day),
@@ -347,7 +349,7 @@ public class HolidayCalendarIntegrationTests
         };
     }
 
-    private async Task SaveHolidayAsync(HolidayCalendar holiday)
+    private async Task SaveHolidayAsync(HolidayCalendarEntity holiday)
     {
         _fixture.Context.HolidayCalendars.Add(holiday);
         await _fixture.Context.SaveChangesAsync();
