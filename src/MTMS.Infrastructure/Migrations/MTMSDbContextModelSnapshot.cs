@@ -447,6 +447,9 @@ namespace MTMS.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<long?>("LastUsedTotpStep")
+                        .HasColumnType("bigint");
+
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("bit");
 
@@ -534,6 +537,49 @@ namespace MTMS.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("EmailOtps");
+                });
+
+            modelBuilder.Entity("MTMS.Infrastructure.Identity.MfaLoginChallenge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ConsumedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MaxAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(450)
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MfaLoginChallenges");
                 });
 
             modelBuilder.Entity("MTMS.Infrastructure.Identity.RefreshToken", b =>
@@ -774,6 +820,15 @@ namespace MTMS.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("MTMS.Infrastructure.Identity.EmailOtp", b =>
+                {
+                    b.HasOne("MTMS.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MTMS.Infrastructure.Identity.MfaLoginChallenge", b =>
                 {
                     b.HasOne("MTMS.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()

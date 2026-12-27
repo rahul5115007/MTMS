@@ -1,20 +1,18 @@
 
-using System.Security.Claims;
-using System.Threading.RateLimiting;
-
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-
 using MTMS.API.Configuration;
 using MTMS.API.Services;
 using MTMS.Infrastructure;
 using MTMS.Infrastructure.Data;
 using MTMS.Infrastructure.Identity;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -240,6 +238,10 @@ builder.Services
 // =====================================================
 
 builder.Services.AddAuthorization();
+
+builder.Services
+    .AddDataProtection()
+    .SetApplicationName("MTMS");
 
 // =====================================================
 // 12. BUILD APPLICATION

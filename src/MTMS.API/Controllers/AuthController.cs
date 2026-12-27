@@ -1,4 +1,5 @@
 ﻿
+using System.Security.Claims;
 using System.Text;
 
 using Asp.Versioning;
@@ -27,13 +28,24 @@ public class AuthController : ControllerBase
     private readonly IEmailOtpService _emailOtpService;
     private readonly IConfiguration _configuration;
 
+    private readonly IAuthenticatorSecretStore _authenticatorSecretStore;
+    private readonly IAuthenticatorService _authenticatorService;
+    private readonly IMfaRecoveryCodeService _mfaRecoveryCodeService;
+    private readonly IMfaLoginChallengeService _mfaLoginChallengeService;
+    private readonly ITotpReplayProtectionService _totpReplayProtectionService;
+
     public AuthController(
         UserManager<ApplicationUser> userManager,
         IJwtTokenService jwtTokenService,
         IRefreshTokenService refreshTokenService,
         IEmailService emailService,
         IEmailOtpService emailOtpService,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IMfaLoginChallengeService mfaLoginChallengeService,
+        IAuthenticatorSecretStore authenticatorSecretStore,
+        IAuthenticatorService authenticatorService,
+        IMfaRecoveryCodeService mfaRecoveryCodeService,
+        ITotpReplayProtectionService totpReplayProtectionService)
     {
         _userManager = userManager;
         _jwtTokenService = jwtTokenService;
@@ -41,6 +53,12 @@ public class AuthController : ControllerBase
         _emailService = emailService;
         _emailOtpService = emailOtpService;
         _configuration = configuration;
+
+        _mfaLoginChallengeService = mfaLoginChallengeService;
+        _authenticatorSecretStore = authenticatorSecretStore;
+        _authenticatorService = authenticatorService;
+        _mfaRecoveryCodeService = mfaRecoveryCodeService;
+        _totpReplayProtectionService = totpReplayProtectionService;
     }
 
     // REGISTER OPERATOR
@@ -245,7 +263,7 @@ public class AuthController : ControllerBase
                 });
         }
 
-        return Ok(await CreateLoginResponseAsync(user));
+        return await CreatePrimaryAuthenticationResponseAsync(user);
     }
 
     // REQUEST EMAIL OTP
@@ -298,6 +316,144 @@ public class AuthController : ControllerBase
             });
         }
 
+        return await CreatePrimaryAuthenticationResponseAsync(user);
+    }
+
+    // VERIFY MFA LOGIN
+    [AllowAnonymous]
+    [HttpPost("verify-mfa")]
+    public async Task<IActionResult> VerifyMfaLogin(
+        [FromBody] VerifyMfaLoginRequest request,
+        CancellationToken cancellationToken)
+    {
+        var challengeToken = request.ChallengeToken;
+        var code = request.Code?.Trim();
+
+        if (string.IsNullOrWhiteSpace(challengeToken) ||
+            string.IsNullOrWhiteSpace(code))
+        {
+            return BadRequest(new
+            {
+                message = "A challenge token and verification code are required."
+            });
+        }
+
+        // Find the owner of the MFA challenge.
+        var userId = await _mfaLoginChallengeService.FindUserIdAsync(
+            challengeToken,
+            cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized(new
+            {
+                message = "The MFA challenge is invalid or expired."
+            });
+        }
+
+        var user = await _userManager.FindByIdAsync(userId);
+
+        if (user == null ||
+            !user.IsActive ||
+            !user.EmailConfirmed ||
+            !user.TwoFactorEnabled)
+        {
+            return Unauthorized(new
+            {
+                message = "The MFA challenge is invalid or expired."
+            });
+        }
+
+        // Confirm that the challenge is still valid.
+        var challengeValid =
+            await _mfaLoginChallengeService.IsValidAsync(
+                user.Id,
+                challengeToken,
+                cancellationToken);
+
+        if (!challengeValid)
+        {
+            return Unauthorized(new
+            {
+                message = "The MFA challenge is invalid or expired."
+            });
+        }
+
+        var verified = false;
+        var totpMatched = false;
+        var challengeConsumed = false;
+
+        // STEP 1: Verify authenticator-app TOTP.
+        if (code.Length == 6 && code.All(char.IsAsciiDigit))
+        {
+            var secret = await _authenticatorSecretStore.GetAsync(
+                user.Id,
+                cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(secret))
+            {
+                var matchingTimeStep =
+                    _authenticatorService.GetMatchingTimeStep(
+                        secret,
+                        code);
+
+                if (matchingTimeStep.HasValue)
+                {
+                    // A matching TOTP must never fall back to recovery
+                    // code verification if replay protection rejects it.
+                    totpMatched = true;
+
+                    verified =
+                        await _totpReplayProtectionService.TryAcceptAsync(
+                            user.Id,
+                            matchingTimeStep.Value,
+                            cancellationToken);
+
+                    if (verified)
+                    {
+                        // Consume the challenge before issuing tokens.
+                        challengeConsumed =
+                            await _mfaLoginChallengeService.ConsumeAsync(
+                                user.Id,
+                                challengeToken,
+                                cancellationToken);
+                    }
+                }
+            }
+        }
+
+        // STEP 2: Verify a recovery code only if the submitted
+        // code did not match an authenticator-app TOTP.
+        if (!totpMatched)
+        {
+            challengeConsumed =
+                await _mfaRecoveryCodeService
+                    .RedeemAndConsumeChallengeAsync(
+                        user.Id,
+                        code,
+                        challengeToken,
+                        cancellationToken);
+
+            verified = challengeConsumed;
+        }
+
+        // STEP 3: Reject invalid codes, TOTP replays and
+        // challenges that could not be consumed.
+        if (!verified || !challengeConsumed)
+        {
+            await _mfaLoginChallengeService.RecordFailedAttemptAsync(
+                user.Id,
+                challengeToken,
+                cancellationToken);
+
+            return Unauthorized(new
+            {
+                message = "The verification code is invalid."
+            });
+        }
+
+        // STEP 4: Issue access and refresh tokens only after
+        // successful verification and challenge consumption.
         return Ok(await CreateLoginResponseAsync(user));
     }
 
@@ -359,6 +515,27 @@ public class AuthController : ControllerBase
             request.RefreshToken);
 
         return NoContent();
+    }
+
+    // HANDLE PRIMARY AUTHENTICATION AND MFA REQUIREMENT
+    private async Task<IActionResult> CreatePrimaryAuthenticationResponseAsync(
+        ApplicationUser user)
+    {
+        if (user.TwoFactorEnabled)
+        {
+            var challenge = await _mfaLoginChallengeService.CreateAsync(
+                user.Id,
+                HttpContext.RequestAborted);
+
+            return Accepted(new MfaLoginChallengeResponse
+            {
+                MfaRequired = true,
+                ChallengeToken = challenge.Token,
+                ExpiresAtUtc = challenge.ExpiresAtUtc
+            });
+        }
+
+        return Ok(await CreateLoginResponseAsync(user));
     }
 
     // CREATE ACCESS TOKEN AND REFRESH TOKEN

@@ -43,6 +43,9 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
 
     public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
+    public DbSet<MfaLoginChallenge> MfaLoginChallenges
+    => Set<MfaLoginChallenge>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Configure ASP.NET Core Identity tables first.
@@ -203,6 +206,32 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(otp => otp.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // MFA login challenge configuration.
+        modelBuilder.Entity<MfaLoginChallenge>(entity =>
+        {
+            entity.HasKey(challenge => challenge.Id);
+
+            entity.Property(challenge => challenge.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(challenge => challenge.TokenHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(challenge => challenge.TokenHash)
+                .IsUnique();
+
+            entity.HasIndex(challenge => challenge.UserId);
+
+            entity.HasIndex(challenge => challenge.ExpiresAtUtc);
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(challenge => challenge.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

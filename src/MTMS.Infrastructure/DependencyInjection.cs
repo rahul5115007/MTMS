@@ -43,6 +43,33 @@ public static class DependencyInjection
 
         services.AddScoped<IEmailOtpService, EmailOtpService>();
 
+        services.AddScoped<
+    IMfaLoginChallengeService,
+    MfaLoginChallengeService>();
+        services.Configure<MfaSettings>(
+    configuration.GetSection("MfaSettings"));
+        services.AddSingleton<
+    IAuthenticatorSecretProtectionService,
+    AuthenticatorSecretProtectionService>();
+
+        services.AddScoped<
+    IAuthenticatorSecretStore,
+    AuthenticatorSecretStore>();
+
+        services.AddScoped<
+    IAuthenticatorService,
+    AuthenticatorService>();
+
+        services.AddScoped<
+    IMfaEnrollmentService,
+    MfaEnrollmentService>();
+
+        services.AddScoped<
+    IMfaRecoveryCodeService,
+    MfaRecoveryCodeService>();
+
+        services.AddScoped<ITotpReplayProtectionService, TotpReplayProtectionService>();
+
         return services;
     }
 }
