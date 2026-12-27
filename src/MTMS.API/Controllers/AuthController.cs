@@ -1,10 +1,16 @@
 ﻿
+using System.Text;
+
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+
 using MTMS.API.DTOs;
 using MTMS.API.Services;
+using MTMS.Application.Interfaces;
+using MTMS.Application.Models.Email;
 using MTMS.Infrastructure.Identity;
 
 namespace MTMS.API.Controllers;
@@ -17,15 +23,171 @@ public class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IRefreshTokenService _refreshTokenService;
+    private readonly IEmailService _emailService;
+    private readonly IConfiguration _configuration;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         IJwtTokenService jwtTokenService,
-        IRefreshTokenService refreshTokenService)
+        IRefreshTokenService refreshTokenService,
+        IEmailService emailService,
+        IConfiguration configuration)
     {
         _userManager = userManager;
         _jwtTokenService = jwtTokenService;
         _refreshTokenService = refreshTokenService;
+        _emailService = emailService;
+        _configuration = configuration;
+    }
+
+    // REGISTER OPERATOR
+    [AllowAnonymous]
+    [HttpPost("register")]
+    public async Task<IActionResult> Register(
+        [FromBody] RegisterRequest request)
+    {
+        var email = request.Email.Trim();
+
+        var existingUser = await _userManager.FindByEmailAsync(email);
+
+        if (existingUser != null)
+        {
+            return Accepted(new
+            {
+                message = "If registration is possible, a confirmation email will be sent. If you already have an account, use the resend-confirmation endpoint."
+            });
+        }
+
+        var user = new ApplicationUser
+        {
+            UserName = email,
+            Email = email,
+            FullName = request.FullName.Trim(),
+            IsActive = true,
+            EmailConfirmed = false
+        };
+
+        var createResult = await _userManager.CreateAsync(
+            user,
+            request.Password);
+
+        if (!createResult.Succeeded)
+        {
+            return BadRequest(new
+            {
+                message = "Registration could not be completed.",
+                errors = createResult.Errors.Select(e => e.Description)
+            });
+        }
+
+        var roleResult = await _userManager.AddToRoleAsync(
+            user,
+            "Operator");
+
+        if (!roleResult.Succeeded)
+        {
+            await _userManager.DeleteAsync(user);
+
+            return Problem(
+                title: "The Operator role could not be assigned.",
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
+
+        await SendConfirmationEmailAsync(user);
+
+        return Accepted(new
+        {
+            message = "Registration successful. Please check your email to confirm your account."
+        });
+    }
+
+    // CONFIRM EMAIL
+    [AllowAnonymous]
+    [HttpGet("confirm-email")]
+    public async Task<IActionResult> ConfirmEmail(
+        [FromQuery] string userId,
+        [FromQuery] string token)
+    {
+        if (string.IsNullOrWhiteSpace(userId) ||
+            string.IsNullOrWhiteSpace(token))
+        {
+            return BadRequest(new
+            {
+                message = "A valid user ID and confirmation token are required."
+            });
+        }
+
+        var user = await _userManager.FindByIdAsync(userId);
+
+        if (user == null)
+        {
+            return BadRequest(new
+            {
+                message = "The confirmation link is invalid or expired."
+            });
+        }
+
+        if (user.EmailConfirmed)
+        {
+            return Ok(new
+            {
+                message = "Email address is already confirmed. You can now log in."
+            });
+        }
+
+        try
+        {
+            var decodedToken = Encoding.UTF8.GetString(
+                WebEncoders.Base64UrlDecode(token));
+
+            var result = await _userManager.ConfirmEmailAsync(
+                user,
+                decodedToken);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(new
+                {
+                    message = "The confirmation link is invalid or expired."
+                });
+            }
+
+            return Ok(new
+            {
+                message = "Email confirmed successfully. You can now log in."
+            });
+        }
+        catch (FormatException)
+        {
+            return BadRequest(new
+            {
+                message = "The confirmation link is invalid or expired."
+            });
+        }
+    }
+
+    // RESEND CONFIRMATION EMAIL
+    [AllowAnonymous]
+    [HttpPost("resend-confirmation")]
+    public async Task<IActionResult> ResendConfirmation(
+        [FromBody] ResendConfirmationRequest request)
+    {
+        var genericMessage =
+            "If an unconfirmed account exists for this email, a confirmation email will be sent.";
+
+        var user = await _userManager.FindByEmailAsync(
+            request.Email.Trim());
+
+        if (user == null ||
+            user.EmailConfirmed ||
+            !user.IsActive)
+        {
+            return Accepted(new { message = genericMessage });
+        }
+
+        await SendConfirmationEmailAsync(user);
+
+        return Accepted(new { message = genericMessage });
     }
 
     // LOGIN
@@ -35,7 +197,7 @@ public class AuthController : ControllerBase
         [FromBody] LoginRequest request)
     {
         var user = await _userManager.FindByEmailAsync(
-            request.Email);
+            request.Email.Trim());
 
         if (user == null || !user.IsActive)
         {
@@ -69,6 +231,16 @@ public class AuthController : ControllerBase
         }
 
         await _userManager.ResetAccessFailedCountAsync(user);
+
+        if (!user.EmailConfirmed)
+        {
+            return StatusCode(
+                StatusCodes.Status403Forbidden,
+                new
+                {
+                    message = "Please confirm your email address before logging in."
+                });
+        }
 
         var (accessToken, accessExpiresAt) =
             await _jwtTokenService.CreateAccessTokenAsync(user);
@@ -117,7 +289,9 @@ public class AuthController : ControllerBase
         var user = await _userManager.FindByIdAsync(
             result.UserId);
 
-        if (user == null || !user.IsActive)
+        if (user == null ||
+            !user.IsActive ||
+            !user.EmailConfirmed)
         {
             return Unauthorized(new
             {
@@ -151,5 +325,49 @@ public class AuthController : ControllerBase
             request.RefreshToken);
 
         return NoContent();
+    }
+
+    // SEND EMAIL CONFIRMATION
+    private async Task SendConfirmationEmailAsync(
+        ApplicationUser user)
+    {
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(
+            user);
+
+        var encodedToken = WebEncoders.Base64UrlEncode(
+            Encoding.UTF8.GetBytes(token));
+
+        var baseUrl = _configuration[
+            "ApiSettings:PublicBaseUrl"]?.TrimEnd('/');
+
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            throw new InvalidOperationException(
+                "ApiSettings:PublicBaseUrl is not configured.");
+        }
+
+        var confirmationUrl =
+            $"{baseUrl}/api/v1/auth/confirm-email" +
+            $"?userId={Uri.EscapeDataString(user.Id)}" +
+            $"&token={Uri.EscapeDataString(encodedToken)}";
+
+        var message = new EmailMessage
+        {
+            To = user.Email!,
+            Subject = "Confirm your MTMS email address",
+            HtmlBody = $"""
+                <h2>Welcome to MTMS</h2>
+                <p>Hello {System.Net.WebUtility.HtmlEncode(user.FullName)},</p>
+                <p>Please confirm your email address by clicking the link below:</p>
+                <p>
+                    <a href="{confirmationUrl}">
+                        Confirm My Email
+                    </a>
+                </p>
+                <p>If you did not create this account, you can ignore this email.</p>
+                """
+        };
+
+        await _emailService.SendEmailAsync(message);
     }
 }

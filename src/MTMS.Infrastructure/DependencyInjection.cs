@@ -5,6 +5,8 @@ using Microsoft.Extensions.DependencyInjection;
 using MTMS.Application.Interfaces;
 using MTMS.Infrastructure.Data;
 using MTMS.Infrastructure.Services;
+using MTMS.Infrastructure.Configuration;
+
 
 namespace MTMS.Infrastructure;
 
@@ -32,6 +34,10 @@ public static class DependencyInjection
         services.AddScoped<ITokenManagementService, TokenManagementService>();
         services.AddScoped<IGateValidationService, GateValidationService>();
         services.AddScoped<IAdministrationService, AdministrationService>();
+        services.Configure<EmailSettings>(
+        configuration.GetSection("EmailSettings"));
+
+        services.AddScoped<IEmailService, EmailService>();
 
         return services;
     }

@@ -1,4 +1,5 @@
 ﻿
+using System.Collections.Concurrent;
 using System.Security.Claims;
 
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -7,10 +8,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 using MTMS.API;
+using MTMS.Application.Interfaces;
+using MTMS.Application.Models.Email;
 
 namespace MTMS.IntegrationTests.Factories;
 
@@ -28,46 +32,33 @@ public class MTMSApiWebApplicationFactory
     private static string TestSecret =>
         Convert.ToBase64String(TestKeyBytes);
 
-    public MTMSApiWebApplicationFactory(
-        string connectionString)
+    public FakeEmailService EmailService { get; } = new();
+
+    public MTMSApiWebApplicationFactory(string connectionString)
     {
         _connectionString = connectionString;
     }
 
-    protected override void ConfigureWebHost(
-        IWebHostBuilder builder)
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
 
-        // Configure test application settings.
-        builder.ConfigureAppConfiguration(
-            (context, configuration) =>
+        builder.ConfigureAppConfiguration((context, configuration) =>
+        {
+            var settings = new Dictionary<string, string?>
             {
-                var settings = new Dictionary<string, string?>
-                {
-                    ["ConnectionStrings:MTMSConnection"] =
-                        _connectionString,
+                ["ConnectionStrings:MTMSConnection"] = _connectionString,
+                ["JwtSettings:Issuer"] = TestIssuer,
+                ["JwtSettings:Audience"] = TestAudience,
+                ["JwtSettings:SecretKey"] = TestSecret,
+                ["JwtSettings:AccessTokenExpirationMinutes"] = "15",
+                ["JwtSettings:RefreshTokenExpirationDays"] = "7",
+                ["ApiSettings:PublicBaseUrl"] = "http://localhost:5215"
+            };
 
-                    ["JwtSettings:Issuer"] =
-                        TestIssuer,
+            configuration.AddInMemoryCollection(settings);
+        });
 
-                    ["JwtSettings:Audience"] =
-                        TestAudience,
-
-                    ["JwtSettings:SecretKey"] =
-                        TestSecret,
-
-                    ["JwtSettings:AccessTokenExpirationMinutes"] =
-                        "15",
-
-                    ["JwtSettings:RefreshTokenExpirationDays"] =
-                        "7"
-                };
-
-                configuration.AddInMemoryCollection(settings);
-            });
-
-        // Explicitly configure JWT validation for the test server.
         builder.ConfigureTestServices(services =>
         {
             services.PostConfigure<JwtBearerOptions>(
@@ -92,13 +83,35 @@ public class MTMSApiWebApplicationFactory
 
                             ClockSkew = TimeSpan.FromSeconds(30),
 
-                            NameClaimType =
-                                ClaimTypes.NameIdentifier,
-
-                            RoleClaimType =
-                                ClaimTypes.Role
+                            NameClaimType = ClaimTypes.NameIdentifier,
+                            RoleClaimType = ClaimTypes.Role
                         };
                 });
+
+            // Replace real SMTP with a test-only email service.
+            services.RemoveAll<IEmailService>();
+            services.AddSingleton(EmailService);
+            services.AddSingleton<IEmailService>(
+                provider => provider.GetRequiredService<FakeEmailService>());
         });
+    }
+}
+
+public sealed class FakeEmailService : IEmailService
+{
+    private readonly ConcurrentQueue<EmailMessage> _messages = new();
+
+    public IReadOnlyCollection<EmailMessage> Messages =>
+        _messages.ToArray();
+
+    public Task SendEmailAsync(
+        EmailMessage message,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        _messages.Enqueue(message);
+
+        return Task.CompletedTask;
     }
 }

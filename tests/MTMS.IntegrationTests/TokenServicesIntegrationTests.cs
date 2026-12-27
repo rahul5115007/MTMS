@@ -10,6 +10,8 @@ namespace MTMS.IntegrationTests;
 public class TokenServicesIntegrationTests
     : IClassFixture<SqlServerFixture>
 {
+    private const string TestFareProduct = "Airport Express";
+
     private readonly SqlServerFixture _fixture;
 
     public TokenServicesIntegrationTests(SqlServerFixture fixture)
@@ -68,7 +70,7 @@ public class TokenServicesIntegrationTests
             policy = new FarePolicy
             {
                 PolicyName = $"TokenPolicy_{Guid.NewGuid():N}"[..30],
-                FareProduct = "Standard",
+                FareProduct = TestFareProduct,
                 EffectiveFrom = DateTime.Today,
                 EffectiveTo = null,
                 IsActive = true
@@ -157,12 +159,26 @@ public class TokenServicesIntegrationTests
         var fareService =
             new FareCalculationService(_fixture.Context, routeService);
 
-        return new TokenIssuanceService(_fixture.Context, fareService);
+        return new TokenIssuanceService(
+            _fixture.Context,
+            fareService);
     }
 
     private TokenManagementService CreateManagementService()
     {
         return new TokenManagementService(_fixture.Context);
+    }
+
+    private Task<TokenTransaction?> IssueTestTokenAsync(
+        TestData data,
+        DateTime? journeyDate = null,
+        string fareProduct = TestFareProduct)
+    {
+        return CreateIssuanceService().IssueTokenAsync(
+            data.From.Id,
+            data.To.Id,
+            journeyDate ?? DateTime.Today,
+            fareProduct);
     }
 
     // 1
@@ -173,12 +189,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var service = CreateIssuanceService();
-
-            var token = await service.IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
-                DateTime.Today);
+            var token = await IssueTestTokenAsync(data);
 
             Assert.NotNull(token);
             Assert.True(token.Id > 0);
@@ -186,8 +197,8 @@ public class TokenServicesIntegrationTests
             Assert.Equal(data.From.Id, token.OriginStationId);
             Assert.Equal(data.To.Id, token.DestinationStationId);
             Assert.Equal(5.5m, token.DistanceKm);
-            Assert.Equal(15m, token.FareAmount);
-            Assert.Equal("Standard", token.FareProduct);
+            Assert.Equal(20m, token.FareAmount);
+            Assert.Equal(TestFareProduct, token.FareProduct);
             Assert.Equal(data.Policy!.Id, token.FarePolicyId);
             Assert.Equal(data.Slab!.Id, token.FareSlabId);
             Assert.Equal("Cash", token.PaymentMethod);
@@ -214,13 +225,8 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var service = CreateIssuanceService();
-
-            var first = await service.IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
-
-            var second = await service.IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var first = await IssueTestTokenAsync(data);
+            var second = await IssueTestTokenAsync(data);
 
             Assert.NotNull(first);
             Assert.NotNull(second);
@@ -240,9 +246,8 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
+            var result = await IssueTestTokenAsync(
+                data,
                 DateTime.Today.AddDays(-1));
 
             Assert.Null(result);
@@ -261,9 +266,8 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
+            var result = await IssueTestTokenAsync(
+                data,
                 DateTime.Today.AddDays(1));
 
             Assert.Null(result);
@@ -283,7 +287,10 @@ public class TokenServicesIntegrationTests
         try
         {
             var result = await CreateIssuanceService().IssueTokenAsync(
-                0, data.To.Id, DateTime.Today);
+                0,
+                data.To.Id,
+                DateTime.Today,
+                TestFareProduct);
 
             Assert.Null(result);
         }
@@ -302,7 +309,10 @@ public class TokenServicesIntegrationTests
         try
         {
             var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, 0, DateTime.Today);
+                data.From.Id,
+                0,
+                DateTime.Today,
+                TestFareProduct);
 
             Assert.Null(result);
         }
@@ -323,7 +333,8 @@ public class TokenServicesIntegrationTests
             var result = await CreateIssuanceService().IssueTokenAsync(
                 data.From.Id,
                 data.From.Id,
-                DateTime.Today);
+                DateTime.Today,
+                TestFareProduct);
 
             Assert.Null(result);
         }
@@ -363,10 +374,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
-                DateTime.Today);
+            var result = await IssueTestTokenAsync(data);
 
             Assert.Null(result);
         }
@@ -384,10 +392,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
-                DateTime.Today);
+            var result = await IssueTestTokenAsync(data);
 
             Assert.Null(result);
         }
@@ -405,10 +410,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var result = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id,
-                data.To.Id,
-                DateTime.Today);
+            var result = await IssueTestTokenAsync(data);
 
             Assert.Null(result);
         }
@@ -426,13 +428,8 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issuance = CreateIssuanceService();
-
-            var first = await issuance.IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
-
-            var second = await issuance.IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var first = await IssueTestTokenAsync(data);
+            var second = await IssueTestTokenAsync(data);
 
             Assert.NotNull(first);
             Assert.NotNull(second);
@@ -464,8 +461,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
@@ -490,8 +486,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
@@ -538,8 +533,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
@@ -562,8 +556,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
@@ -586,8 +579,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
@@ -613,8 +605,7 @@ public class TokenServicesIntegrationTests
 
         try
         {
-            var issued = await CreateIssuanceService().IssueTokenAsync(
-                data.From.Id, data.To.Id, DateTime.Today);
+            var issued = await IssueTestTokenAsync(data);
 
             Assert.NotNull(issued);
 
