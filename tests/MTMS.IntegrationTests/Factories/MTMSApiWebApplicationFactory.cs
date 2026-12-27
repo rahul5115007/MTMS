@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 using MTMS.API;
@@ -29,8 +28,14 @@ public class MTMSApiWebApplicationFactory
     private static readonly byte[] TestKeyBytes =
         Enumerable.Repeat((byte)0x42, 64).ToArray();
 
+    private static readonly byte[] TestOtpKeyBytes =
+        Enumerable.Repeat((byte)0x35, 32).ToArray();
+
     private static string TestSecret =>
         Convert.ToBase64String(TestKeyBytes);
+
+    private static string TestOtpHashingKey =>
+        Convert.ToBase64String(TestOtpKeyBytes);
 
     public FakeEmailService EmailService { get; } = new();
 
@@ -48,12 +53,20 @@ public class MTMSApiWebApplicationFactory
             var settings = new Dictionary<string, string?>
             {
                 ["ConnectionStrings:MTMSConnection"] = _connectionString,
+
                 ["JwtSettings:Issuer"] = TestIssuer,
                 ["JwtSettings:Audience"] = TestAudience,
                 ["JwtSettings:SecretKey"] = TestSecret,
                 ["JwtSettings:AccessTokenExpirationMinutes"] = "15",
                 ["JwtSettings:RefreshTokenExpirationDays"] = "7",
-                ["ApiSettings:PublicBaseUrl"] = "http://localhost:5215"
+
+                ["ApiSettings:PublicBaseUrl"] = "http://localhost:5215",
+
+                ["EmailOtpSettings:Length"] = "6",
+                ["EmailOtpSettings:ExpiryMinutes"] = "5",
+                ["EmailOtpSettings:MaxAttempts"] = "5",
+                ["EmailOtpSettings:ResendCooldownSeconds"] = "60",
+                ["EmailOtpSettings:HashingKey"] = TestOtpHashingKey
             };
 
             configuration.AddInMemoryCollection(settings);
@@ -90,7 +103,9 @@ public class MTMSApiWebApplicationFactory
 
             // Replace real SMTP with a test-only email service.
             services.RemoveAll<IEmailService>();
+
             services.AddSingleton(EmailService);
+
             services.AddSingleton<IEmailService>(
                 provider => provider.GetRequiredService<FakeEmailService>());
         });

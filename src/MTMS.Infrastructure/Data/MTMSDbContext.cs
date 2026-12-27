@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using MTMS.Domain.Entities;
 using MTMS.Infrastructure.Identity;
 
+
 namespace MTMS.Infrastructure.Data;
 
 public class MTMSDbContext : IdentityDbContext<ApplicationUser>
@@ -39,6 +40,8 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<UserAuditLog> UserAuditLogs { get; set; }
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<EmailOtp> EmailOtps => Set<EmailOtp>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -177,6 +180,29 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Email OTP configuration.
+        modelBuilder.Entity<EmailOtp>(entity =>
+        {
+            entity.HasKey(otp => otp.Id);
+
+            entity.Property(otp => otp.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(otp => otp.OtpHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(otp => otp.UserId);
+
+            entity.HasIndex(otp => otp.ExpiresAtUtc);
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(otp => otp.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

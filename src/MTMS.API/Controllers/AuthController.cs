@@ -24,6 +24,7 @@ public class AuthController : ControllerBase
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IEmailService _emailService;
+    private readonly IEmailOtpService _emailOtpService;
     private readonly IConfiguration _configuration;
 
     public AuthController(
@@ -31,12 +32,14 @@ public class AuthController : ControllerBase
         IJwtTokenService jwtTokenService,
         IRefreshTokenService refreshTokenService,
         IEmailService emailService,
+        IEmailOtpService emailOtpService,
         IConfiguration configuration)
     {
         _userManager = userManager;
         _jwtTokenService = jwtTokenService;
         _refreshTokenService = refreshTokenService;
         _emailService = emailService;
+        _emailOtpService = emailOtpService;
         _configuration = configuration;
     }
 
@@ -190,7 +193,7 @@ public class AuthController : ControllerBase
         return Accepted(new { message = genericMessage });
     }
 
-    // LOGIN
+    // PASSWORD LOGIN
     [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login(
@@ -242,29 +245,60 @@ public class AuthController : ControllerBase
                 });
         }
 
-        var (accessToken, accessExpiresAt) =
-            await _jwtTokenService.CreateAccessTokenAsync(user);
+        return Ok(await CreateLoginResponseAsync(user));
+    }
 
-        var refreshToken =
-            await _refreshTokenService.CreateAsync(user.Id);
+    // REQUEST EMAIL OTP
+    [AllowAnonymous]
+    [HttpPost("request-otp")]
+    public async Task<IActionResult> RequestEmailOtp(
+        [FromBody] RequestEmailOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        await _emailOtpService.RequestOtpAsync(
+            request.Email,
+            cancellationToken);
 
-        var roles = await _userManager.GetRolesAsync(user);
-
-        var response = new LoginResponse
+        return Accepted(new
         {
-            AccessToken = accessToken,
-            ExpiresAt = accessExpiresAt,
+            message = "If an eligible account exists for this email, a verification code will be sent."
+        });
+    }
 
-            RefreshToken = refreshToken.Token,
-            RefreshTokenExpiresAt = refreshToken.ExpiresAtUtc,
+    // VERIFY EMAIL OTP AND LOGIN
+    [AllowAnonymous]
+    [HttpPost("verify-otp")]
+    public async Task<IActionResult> VerifyEmailOtp(
+        [FromBody] VerifyEmailOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var result = await _emailOtpService.VerifyOtpAsync(
+            request.Email,
+            request.Otp,
+            cancellationToken);
 
-            UserId = user.Id,
-            Email = user.Email ?? string.Empty,
-            FullName = user.FullName,
-            Roles = roles
-        };
+        if (result != EmailOtpVerificationResult.Success)
+        {
+            return Unauthorized(new
+            {
+                message = "The verification code is invalid, expired or unavailable. Please request a new code."
+            });
+        }
 
-        return Ok(response);
+        var user = await _userManager.FindByEmailAsync(
+            request.Email.Trim());
+
+        if (user == null ||
+            !user.IsActive ||
+            !user.EmailConfirmed)
+        {
+            return Unauthorized(new
+            {
+                message = "The verification code is invalid, expired or unavailable. Please request a new code."
+            });
+        }
+
+        return Ok(await CreateLoginResponseAsync(user));
     }
 
     // REFRESH ACCESS TOKEN
@@ -325,6 +359,33 @@ public class AuthController : ControllerBase
             request.RefreshToken);
 
         return NoContent();
+    }
+
+    // CREATE ACCESS TOKEN AND REFRESH TOKEN
+    private async Task<LoginResponse> CreateLoginResponseAsync(
+        ApplicationUser user)
+    {
+        var (accessToken, accessExpiresAt) =
+            await _jwtTokenService.CreateAccessTokenAsync(user);
+
+        var refreshToken =
+            await _refreshTokenService.CreateAsync(user.Id);
+
+        var roles = await _userManager.GetRolesAsync(user);
+
+        return new LoginResponse
+        {
+            AccessToken = accessToken,
+            ExpiresAt = accessExpiresAt,
+
+            RefreshToken = refreshToken.Token,
+            RefreshTokenExpiresAt = refreshToken.ExpiresAtUtc,
+
+            UserId = user.Id,
+            Email = user.Email ?? string.Empty,
+            FullName = user.FullName,
+            Roles = roles
+        };
     }
 
     // SEND EMAIL CONFIRMATION

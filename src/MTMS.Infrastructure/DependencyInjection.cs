@@ -38,6 +38,10 @@ public static class DependencyInjection
         configuration.GetSection("EmailSettings"));
 
         services.AddScoped<IEmailService, EmailService>();
+        services.Configure<EmailOtpSettings>(
+    configuration.GetSection("EmailOtpSettings"));
+
+        services.AddScoped<IEmailOtpService, EmailOtpService>();
 
         return services;
     }
