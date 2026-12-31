@@ -253,7 +253,35 @@ var app = builder.Build();
 // 13. EXCEPTION HANDLING
 // =====================================================
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(errorApp =>
+{
+    errorApp.Run(async context =>
+    {
+        var exceptionFeature =
+            context.Features.Get<
+                Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+
+        var logger = context.RequestServices
+            .GetRequiredService<ILogger<Program>>();
+
+        if (exceptionFeature?.Error is not null)
+        {
+            logger.LogError(
+                exceptionFeature.Error,
+                "Unhandled API exception. Path: {Path}",
+                context.Request.Path);
+        }
+
+        context.Response.StatusCode =
+            StatusCodes.Status500InternalServerError;
+
+        await Results.Problem(
+            statusCode: StatusCodes.Status500InternalServerError,
+            title: "An error occurred while processing your request.")
+            .ExecuteAsync(context);
+    });
+});
+
 app.UseStatusCodePages();
 
 // =====================================================

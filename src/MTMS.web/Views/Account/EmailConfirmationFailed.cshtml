@@ -1,0 +1,22 @@
+﻿@{
+    ViewData["Title"] = "Email Verification Failed";
+}
+
+<div class="container mt-5 text-center" style="max-width: 600px;">
+
+    <h2 class="text-danger">Email Verification Failed</h2>
+
+    <p class="mt-3">
+        The verification link is invalid, expired,
+        or could not be processed.
+    </p>
+
+    <p>
+        Please request another verification email.
+    </p>
+
+    <a asp-action="ResendConfirmation" class="btn btn-primary mt-3">
+        Resend Verification Email
+    </a>
+
+</div>

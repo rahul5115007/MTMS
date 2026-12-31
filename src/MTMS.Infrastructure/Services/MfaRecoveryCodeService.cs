@@ -16,11 +16,14 @@ public class MfaRecoveryCodeService : IMfaRecoveryCodeService
     private readonly MTMSDbContext _context;
     private readonly IMfaLoginChallengeService _mfaLoginChallengeService;
 
+    private readonly ITotpReplayProtectionService _totpReplayProtectionService;
+
     public MfaRecoveryCodeService(
         UserManager<ApplicationUser> userManager,
         IAuthenticatorService authenticatorService,
         IAuthenticatorSecretStore secretStore,
         MTMSDbContext context,
+        ITotpReplayProtectionService totpReplayProtectionService,
         IMfaLoginChallengeService mfaLoginChallengeService)
     {
         _userManager = userManager;
@@ -28,6 +31,7 @@ public class MfaRecoveryCodeService : IMfaRecoveryCodeService
         _secretStore = secretStore;
         _context = context;
         _mfaLoginChallengeService = mfaLoginChallengeService;
+        _totpReplayProtectionService = totpReplayProtectionService;
     }
 
     public async Task<IReadOnlyList<string>> GenerateAsync(
@@ -158,9 +162,9 @@ public class MfaRecoveryCodeService : IMfaRecoveryCodeService
     }
 
     public async Task<IReadOnlyList<string>?> RegenerateAsync(
-        string userId,
-        string authenticatorCode,
-        CancellationToken cancellationToken = default)
+    string userId,
+    string authenticatorCode,
+    CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(authenticatorCode))
             return null;
@@ -179,12 +183,29 @@ public class MfaRecoveryCodeService : IMfaRecoveryCodeService
             userId,
             cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(secret) ||
-            !_authenticatorService.VerifyCode(secret, authenticatorCode))
-        {
+        if (string.IsNullOrWhiteSpace(secret))
             return null;
-        }
 
-        return await GenerateAsync(userId, 10, cancellationToken);
+        var matchingTimeStep =
+            _authenticatorService.GetMatchingTimeStep(
+                secret,
+                authenticatorCode);
+
+        if (!matchingTimeStep.HasValue)
+            return null;
+
+        var accepted =
+            await _totpReplayProtectionService.TryAcceptAsync(
+                userId,
+                matchingTimeStep.Value,
+                cancellationToken);
+
+        if (!accepted)
+            return null;
+
+        return await GenerateAsync(
+            userId,
+            10,
+            cancellationToken);
     }
 }

@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+﻿
+using System.Security.Claims;
 
 using Asp.Versioning;
 
@@ -47,17 +48,19 @@ public class MfaController : ControllerBase
                 email,
                 cancellationToken);
 
+            Response.Headers.CacheControl = "no-store";
+
             return Ok(new MfaEnrollmentResponse
             {
                 SetupUri = setupUri
             });
         }
-        catch (InvalidOperationException exception)
+        catch (InvalidOperationException)
         {
             return Conflict(new ProblemDetails
             {
                 Title = "MFA enrollment unavailable",
-                Detail = exception.Message,
+                Detail = "MFA enrollment cannot be started for this account.",
                 Status = StatusCodes.Status409Conflict
             });
         }
@@ -73,12 +76,13 @@ public class MfaController : ControllerBase
         if (string.IsNullOrWhiteSpace(userId))
             return Unauthorized();
 
-        var confirmed = await _enrollmentService.ConfirmEnrollmentAsync(
-            userId,
-            request.Code,
-            cancellationToken);
+        var recoveryCodes =
+            await _enrollmentService.ConfirmEnrollmentAsync(
+                userId,
+                request.Code,
+                cancellationToken);
 
-        if (!confirmed)
+        if (recoveryCodes is null)
         {
             return BadRequest(new ProblemDetails
             {
@@ -88,10 +92,7 @@ public class MfaController : ControllerBase
             });
         }
 
-        var recoveryCodes = await _recoveryCodeService.GenerateAsync(
-            userId,
-            10,
-            cancellationToken);
+        Response.Headers.CacheControl = "no-store";
 
         return Ok(new ConfirmMfaEnrollmentResponse
         {
@@ -99,9 +100,10 @@ public class MfaController : ControllerBase
             RecoveryCodes = recoveryCodes
         });
     }
+
     [HttpGet("status")]
     public async Task<IActionResult> GetStatus(
-    CancellationToken cancellationToken)
+        CancellationToken cancellationToken)
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -117,6 +119,8 @@ public class MfaController : ControllerBase
                 userId,
                 cancellationToken)
             : 0;
+
+        Response.Headers.CacheControl = "no-store";
 
         return Ok(new MfaStatusResponse
         {
@@ -155,13 +159,13 @@ public class MfaController : ControllerBase
             Message = "Authenticator MFA has been disabled."
         });
     }
+
     [HttpPost("recovery-codes/regenerate")]
     public async Task<IActionResult> RegenerateRecoveryCodes(
-    [FromBody] RegenerateRecoveryCodesRequest request,
-    CancellationToken cancellationToken)
+        [FromBody] RegenerateRecoveryCodesRequest request,
+        CancellationToken cancellationToken)
     {
-        var userId = User.FindFirstValue(
-            System.Security.Claims.ClaimTypes.NameIdentifier);
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrWhiteSpace(userId))
             return Unauthorized();
@@ -180,6 +184,8 @@ public class MfaController : ControllerBase
                 Status = StatusCodes.Status400BadRequest
             });
         }
+
+        Response.Headers.CacheControl = "no-store";
 
         return Ok(new RegenerateRecoveryCodesResponse
         {

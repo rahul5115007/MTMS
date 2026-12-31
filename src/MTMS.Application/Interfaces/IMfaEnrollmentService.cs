@@ -1,4 +1,5 @@
-﻿namespace MTMS.Application.Interfaces;
+﻿
+namespace MTMS.Application.Interfaces;
 
 public interface IMfaEnrollmentService
 {
@@ -7,7 +8,7 @@ public interface IMfaEnrollmentService
         string email,
         CancellationToken cancellationToken = default);
 
-    Task<bool> ConfirmEnrollmentAsync(
+    Task<IReadOnlyList<string>?> ConfirmEnrollmentAsync(
         string userId,
         string code,
         CancellationToken cancellationToken = default);

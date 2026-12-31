@@ -162,4 +162,60 @@ public class MfaLoginChallengeService : IMfaLoginChallengeService
 
         return Convert.ToHexString(hash);
     }
+
+    public async Task<bool> TryAcceptTotpAndConsumeAsync(
+    string userId,
+    string challengeToken,
+    long timeStep,
+    CancellationToken cancellationToken = default)
+{
+    if (string.IsNullOrWhiteSpace(userId) ||
+        string.IsNullOrWhiteSpace(challengeToken))
+    {
+        return false;
+    }
+
+    await using var transaction =
+        await _context.Database.BeginTransactionAsync(
+            cancellationToken);
+
+    var tokenHash = ComputeHash(challengeToken);
+    var now = DateTime.UtcNow;
+
+    // First verify and consume the challenge atomically.
+    var consumedRows = await _context.MfaLoginChallenges
+        .Where(challenge =>
+            challenge.UserId == userId &&
+            challenge.TokenHash == tokenHash &&
+            challenge.ExpiresAtUtc > now &&
+            challenge.ConsumedAtUtc == null &&
+            challenge.FailedAttempts < challenge.MaxAttempts)
+        .ExecuteUpdateAsync(
+            setters => setters.SetProperty(
+                challenge => challenge.ConsumedAtUtc,
+                now),
+            cancellationToken);
+
+    if (consumedRows != 1)
+        return false;
+
+    // Then atomically accept the TOTP time-step.
+    var acceptedRows = await _context.Users
+        .Where(user =>
+            user.Id == userId &&
+            (user.LastUsedTotpStep == null ||
+             user.LastUsedTotpStep < timeStep))
+        .ExecuteUpdateAsync(
+            setters => setters.SetProperty(
+                user => user.LastUsedTotpStep,
+                (long?)timeStep),
+            cancellationToken);
+
+    if (acceptedRows != 1)
+        return false;
+
+    await transaction.CommitAsync(cancellationToken);
+
+    return true;
+}
 }

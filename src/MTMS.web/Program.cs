@@ -1,16 +1,17 @@
 
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using MTMS.Application.Interfaces;
+using MTMS.Infrastructure;
 using MTMS.Infrastructure.Data;
 using MTMS.Infrastructure.Identity;
-using MTMS.Application.Interfaces;
 using MTMS.Infrastructure.Services;
-using MTMS.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ==========================================
-// SHARED INFRASTRUCTURE CONFIGURATION
+// 1. SHARED INFRASTRUCTURE CONFIGURATION
 // ==========================================
 
 builder.Services.AddMTMSInfrastructure(
@@ -23,17 +24,14 @@ builder.Services.AddMTMSInfrastructure(
 builder.Services
     .AddIdentity<ApplicationUser, IdentityRole>(options =>
     {
-        // Password requirements
         options.Password.RequiredLength = 8;
         options.Password.RequireDigit = true;
         options.Password.RequireUppercase = true;
         options.Password.RequireLowercase = true;
         options.Password.RequireNonAlphanumeric = true;
 
-        // User account requirements
         options.User.RequireUniqueEmail = true;
 
-        // Account lockout
         options.Lockout.MaxFailedAccessAttempts = 5;
         options.Lockout.DefaultLockoutTimeSpan =
             TimeSpan.FromMinutes(15);
@@ -48,7 +46,10 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
     options.ValidationInterval = TimeSpan.Zero;
 });
 
-// Login cookie configuration
+// ==========================================
+// 3. COOKIE AUTHENTICATION CONFIGURATION
+// ==========================================
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -61,25 +62,82 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = true;
 });
 
+// ==========================================
+// 4. GOOGLE OAUTH AUTHENTICATION
+// ==========================================
+
+
+builder.Services
+    .AddAuthentication()
+    .AddGoogle(options =>
+    {
+        options.ClientId =
+            builder.Configuration["Authentication:Google:ClientId"]
+            ?? throw new InvalidOperationException(
+                "Google Client ID is not configured.");
+
+        options.ClientSecret =
+            builder.Configuration["Authentication:Google:ClientSecret"]
+            ?? throw new InvalidOperationException(
+                "Google Client Secret is not configured.");
+
+        options.SignInScheme =
+            IdentityConstants.ExternalScheme;
+
+        options.CallbackPath = "/signin-google";
+
+        options.Scope.Add("email");
+        options.Scope.Add("profile");
+
+        options.SaveTokens = false;
+
+        options.ClaimActions.MapJsonKey(
+            "urn:google:verified_email",
+            "verified_email",
+            "boolean");
+
+        options.ClaimActions.MapJsonKey(
+            "urn:google:email_verified",
+            "email_verified",
+            "boolean");
+    });
 
 // ==========================================
-// 4. MVC CONFIGURATION
+// 5. MVC CONFIGURATION
 // ==========================================
 
 builder.Services.AddControllersWithViews();
 
+builder.Services.AddHttpClient("MTMSApi", client =>
+{
+    var apiBaseUrl =
+        builder.Configuration["WebSettings:ApiBaseUrl"];
+
+    if (string.IsNullOrWhiteSpace(apiBaseUrl))
+    {
+        throw new InvalidOperationException(
+            "WebSettings:ApiBaseUrl is not configured.");
+    }
+
+    client.BaseAddress = new Uri(apiBaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+
 var app = builder.Build();
 
+// ==========================================
+// 6. IDENTITY DATA SEEDING
+// ==========================================
 
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
 
-    var roleManager = services
-        .GetRequiredService<RoleManager<IdentityRole>>();
+    var roleManager =
+        services.GetRequiredService<RoleManager<IdentityRole>>();
 
-    var userManager = services
-        .GetRequiredService<UserManager<ApplicationUser>>();
+    var userManager =
+        services.GetRequiredService<UserManager<ApplicationUser>>();
 
     await IdentitySeeder.SeedRolesAsync(roleManager);
 
@@ -88,13 +146,12 @@ using (var scope = app.Services.CreateScope())
         app.Configuration);
 
     await IdentitySeeder.SeedOperatorAsync(
-    userManager,
-    app.Configuration);
+        userManager,
+        app.Configuration);
 }
 
-
 // ==========================================
-// 5. DATABASE CONNECTION CHECK
+// 7. DATABASE CONNECTION CHECK
 // ==========================================
 
 using (var scope = app.Services.CreateScope())
@@ -102,7 +159,8 @@ using (var scope = app.Services.CreateScope())
     var dbContext =
         scope.ServiceProvider.GetRequiredService<MTMSDbContext>();
 
-    var canConnect = await dbContext.Database.CanConnectAsync();
+    var canConnect =
+        await dbContext.Database.CanConnectAsync();
 
     Console.WriteLine(
         canConnect
@@ -111,7 +169,7 @@ using (var scope = app.Services.CreateScope())
 }
 
 // ==========================================
-// 6. HTTP REQUEST PIPELINE
+// 8. HTTP REQUEST PIPELINE
 // ==========================================
 
 if (!app.Environment.IsDevelopment())
@@ -124,7 +182,6 @@ app.UseHttpsRedirection();
 
 app.UseRouting();
 
-// Authentication must run before authorization
 app.UseAuthentication();
 
 app.UseAuthorization();

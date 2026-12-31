@@ -1,0 +1,50 @@
+﻿@model MTMS.Web.ViewModels.ResendConfirmationViewModel
+
+@{
+    ViewData["Title"] = "Resend Email Verification";
+}
+
+<div class="container mt-5" style="max-width: 500px;">
+
+    <h2 class="text-center mb-4">
+        Resend Verification Email
+    </h2>
+
+    <p class="text-center">
+        Enter your registered email address to request another
+        verification email.
+    </p>
+
+    <form asp-action="ResendConfirmation" method="post">
+
+        @Html.AntiForgeryToken()
+
+        <div asp-validation-summary="ModelOnly"
+             class="text-danger mb-3"></div>
+
+        <div class="mb-3">
+            <label asp-for="Email" class="form-label"></label>
+
+            <input asp-for="Email"
+                   class="form-control"
+                   autocomplete="email" />
+
+            <span asp-validation-for="Email"
+                  class="text-danger"></span>
+        </div>
+
+        <button type="submit" class="btn btn-primary w-100">
+            Resend Verification Email
+        </button>
+
+    </form>
+
+    <div class="text-center mt-3">
+        <a asp-action="Login">Back to Login</a>
+    </div>
+
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 using MTMS.API;
@@ -48,6 +49,8 @@ public class MTMSApiWebApplicationFactory
     {
         builder.UseEnvironment("Development");
 
+        builder.UseSetting("DetailedErrors", "true");
+
         builder.ConfigureAppConfiguration((context, configuration) =>
         {
             var settings = new Dictionary<string, string?>
@@ -74,6 +77,12 @@ public class MTMSApiWebApplicationFactory
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddLogging(logging =>
+            {
+                logging.SetMinimumLevel(LogLevel.Debug);
+                logging.AddConsole();
+            });
+
             services.PostConfigure<JwtBearerOptions>(
                 JwtBearerDefaults.AuthenticationScheme,
                 options =>

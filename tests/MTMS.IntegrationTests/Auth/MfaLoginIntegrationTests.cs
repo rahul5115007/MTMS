@@ -76,6 +76,40 @@ public class MfaLoginIntegrationTests
             secondResponse.StatusCode);
     }
 
+
+    [Fact]
+    public async Task Login_WithSameTotpFromConcurrentChallenges_ShouldAllowOnlyOne()
+    {
+        var (user, secret) = await CreateMfaUserAsync();
+
+        // Create two independent MFA challenges for the same user.
+        var firstChallenge = await LoginAndGetChallengeAsync(user.Email!);
+        var secondChallenge = await LoginAndGetChallengeAsync(user.Email!);
+
+        // Both requests attempt to use the same authenticator code.
+        var code = GenerateTotp(secret);
+
+        var firstTask = VerifyMfaAsync(
+            firstChallenge.ChallengeToken,
+            code);
+
+        var secondTask = VerifyMfaAsync(
+            secondChallenge.ChallengeToken,
+            code);
+
+        var responses = await Task.WhenAll(firstTask, secondTask);
+
+        var successCount = responses.Count(
+            response => response.StatusCode == HttpStatusCode.OK);
+
+        var rejectedCount = responses.Count(
+            response => response.StatusCode == HttpStatusCode.Unauthorized);
+
+        Assert.Equal(1, successCount);
+        Assert.Equal(1, rejectedCount);
+    }
+
+
     [Fact]
     public async Task Login_WithValidRecoveryCode_ShouldReturnAuthenticationTokens()
     {
@@ -126,6 +160,39 @@ public class MfaLoginIntegrationTests
             HttpStatusCode.Unauthorized,
             secondResponse.StatusCode);
     }
+
+
+    [Fact]
+    public async Task Login_WithConcurrentRecoveryCodeRedemption_ShouldAllowOnlyOne()
+    {
+        var (user, _) = await CreateMfaUserAsync();
+
+        var recoveryCodes = await GenerateRecoveryCodesAsync(user.Id);
+
+        Assert.NotEmpty(recoveryCodes);
+
+        var challenge = await LoginAndGetChallengeAsync(user.Email!);
+
+        var firstTask = VerifyMfaAsync(
+            challenge.ChallengeToken,
+            recoveryCodes[0]);
+
+        var secondTask = VerifyMfaAsync(
+            challenge.ChallengeToken,
+            recoveryCodes[0]);
+
+        var responses = await Task.WhenAll(firstTask, secondTask);
+
+        var successCount = responses.Count(
+            response => response.StatusCode == HttpStatusCode.OK);
+
+        var rejectedCount = responses.Count(
+            response => response.StatusCode == HttpStatusCode.Unauthorized);
+
+        Assert.Equal(1, successCount);
+        Assert.Equal(1, rejectedCount);
+    }
+
 
     [Fact]
     public async Task Login_AfterFiveInvalidMfaAttempts_ShouldBlockChallenge()

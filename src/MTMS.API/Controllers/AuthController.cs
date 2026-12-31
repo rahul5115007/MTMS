@@ -32,7 +32,6 @@ public class AuthController : ControllerBase
     private readonly IAuthenticatorService _authenticatorService;
     private readonly IMfaRecoveryCodeService _mfaRecoveryCodeService;
     private readonly IMfaLoginChallengeService _mfaLoginChallengeService;
-    private readonly ITotpReplayProtectionService _totpReplayProtectionService;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
@@ -58,7 +57,6 @@ public class AuthController : ControllerBase
         _authenticatorSecretStore = authenticatorSecretStore;
         _authenticatorService = authenticatorService;
         _mfaRecoveryCodeService = mfaRecoveryCodeService;
-        _totpReplayProtectionService = totpReplayProtectionService;
     }
 
     // REGISTER OPERATOR
@@ -211,6 +209,81 @@ public class AuthController : ControllerBase
         return Accepted(new { message = genericMessage });
     }
 
+    // FORGOT PASSWORD
+    [AllowAnonymous]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword(
+        [FromBody] ForgotPasswordRequest request)
+    {
+        var genericMessage =
+            "If an eligible account exists for this email, a password reset link will be sent.";
+
+        var user = await _userManager.FindByEmailAsync(
+            request.Email.Trim());
+
+        if (user == null ||
+            !user.IsActive ||
+            !user.EmailConfirmed)
+        {
+            return Accepted(new { message = genericMessage });
+        }
+
+        await SendPasswordResetEmailAsync(user);
+
+        return Accepted(new { message = genericMessage });
+    }
+
+    // RESET PASSWORD
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequest request)
+    {
+        var user = await _userManager.FindByEmailAsync(
+            request.Email.Trim());
+
+        if (user == null ||
+            !user.IsActive ||
+            !user.EmailConfirmed)
+        {
+            return BadRequest(new
+            {
+                message = "The password reset link is invalid or expired, or the password does not meet the requirements."
+            });
+        }
+
+        try
+        {
+            var decodedToken = Encoding.UTF8.GetString(
+                WebEncoders.Base64UrlDecode(request.Token));
+
+            var result = await _userManager.ResetPasswordAsync(
+                user,
+                decodedToken,
+                request.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                return BadRequest(new
+                {
+                    message = "The password reset link is invalid or expired, or the password does not meet the requirements."
+                });
+            }
+
+            return Ok(new
+            {
+                message = "Your password has been reset successfully. You can now log in."
+            });
+        }
+        catch (FormatException)
+        {
+            return BadRequest(new
+            {
+                message = "The password reset link is invalid or expired."
+            });
+        }
+    }
+
     // PASSWORD LOGIN
     [AllowAnonymous]
     [HttpPost("login")]
@@ -338,7 +411,6 @@ public class AuthController : ControllerBase
             });
         }
 
-        // Find the owner of the MFA challenge.
         var userId = await _mfaLoginChallengeService.FindUserIdAsync(
             challengeToken,
             cancellationToken);
@@ -364,7 +436,6 @@ public class AuthController : ControllerBase
             });
         }
 
-        // Confirm that the challenge is still valid.
         var challengeValid =
             await _mfaLoginChallengeService.IsValidAsync(
                 user.Id,
@@ -399,31 +470,21 @@ public class AuthController : ControllerBase
 
                 if (matchingTimeStep.HasValue)
                 {
-                    // A matching TOTP must never fall back to recovery
-                    // code verification if replay protection rejects it.
                     totpMatched = true;
 
                     verified =
-                        await _totpReplayProtectionService.TryAcceptAsync(
+                        await _mfaLoginChallengeService.TryAcceptTotpAndConsumeAsync(
                             user.Id,
+                            challengeToken,
                             matchingTimeStep.Value,
                             cancellationToken);
 
-                    if (verified)
-                    {
-                        // Consume the challenge before issuing tokens.
-                        challengeConsumed =
-                            await _mfaLoginChallengeService.ConsumeAsync(
-                                user.Id,
-                                challengeToken,
-                                cancellationToken);
-                    }
+                    challengeConsumed = verified;
                 }
             }
         }
 
-        // STEP 2: Verify a recovery code only if the submitted
-        // code did not match an authenticator-app TOTP.
+        // STEP 2: Verify recovery code.
         if (!totpMatched)
         {
             challengeConsumed =
@@ -437,8 +498,6 @@ public class AuthController : ControllerBase
             verified = challengeConsumed;
         }
 
-        // STEP 3: Reject invalid codes, TOTP replays and
-        // challenges that could not be consumed.
         if (!verified || !challengeConsumed)
         {
             await _mfaLoginChallengeService.RecordFailedAttemptAsync(
@@ -452,8 +511,6 @@ public class AuthController : ControllerBase
             });
         }
 
-        // STEP 4: Issue access and refresh tokens only after
-        // successful verification and challenge consumption.
         return Ok(await CreateLoginResponseAsync(user));
     }
 
@@ -575,17 +632,17 @@ public class AuthController : ControllerBase
         var encodedToken = WebEncoders.Base64UrlEncode(
             Encoding.UTF8.GetBytes(token));
 
-        var baseUrl = _configuration[
-            "ApiSettings:PublicBaseUrl"]?.TrimEnd('/');
+        var confirmationBaseUrl = _configuration[
+            "WebSettings:EmailConfirmationUrl"]?.TrimEnd('/');
 
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        if (string.IsNullOrWhiteSpace(confirmationBaseUrl))
         {
             throw new InvalidOperationException(
-                "ApiSettings:PublicBaseUrl is not configured.");
+                "WebSettings:EmailConfirmationUrl is not configured.");
         }
 
         var confirmationUrl =
-            $"{baseUrl}/api/v1/auth/confirm-email" +
+            $"{confirmationBaseUrl}" +
             $"?userId={Uri.EscapeDataString(user.Id)}" +
             $"&token={Uri.EscapeDataString(encodedToken)}";
 
@@ -594,15 +651,77 @@ public class AuthController : ControllerBase
             To = user.Email!,
             Subject = "Confirm your MTMS email address",
             HtmlBody = $"""
-                <h2>Welcome to MTMS</h2>
-                <p>Hello {System.Net.WebUtility.HtmlEncode(user.FullName)},</p>
-                <p>Please confirm your email address by clicking the link below:</p>
+            <h2>Welcome to MTMS</h2>
+
+            <p>Hello {System.Net.WebUtility.HtmlEncode(user.FullName)},</p>
+
+            <p>
+                Please confirm your email address by clicking
+                the button below:
+            </p>
+
+            <p>
+                <a href="{confirmationUrl}">
+                    Confirm My Email
+                </a>
+            </p>
+
+            <p>
+                If you did not create this account,
+                you can ignore this email.
+            </p>
+            """
+        };
+
+        await _emailService.SendEmailAsync(message);
+    }
+    // SEND PASSWORD RESET EMAIL
+    private async Task SendPasswordResetEmailAsync(
+        ApplicationUser user)
+    {
+        var token = await _userManager.GeneratePasswordResetTokenAsync(
+            user);
+
+        var encodedToken = WebEncoders.Base64UrlEncode(
+            Encoding.UTF8.GetBytes(token));
+
+        var resetPageUrl = _configuration[
+            "WebSettings:PasswordResetUrl"];
+
+        if (string.IsNullOrWhiteSpace(resetPageUrl))
+        {
+            throw new InvalidOperationException(
+                "WebSettings:PasswordResetUrl is not configured.");
+        }
+
+        var separator = resetPageUrl.Contains('?') ? '&' : '?';
+
+        var resetUrl =
+            $"{resetPageUrl}{separator}" +
+            $"email={Uri.EscapeDataString(user.Email!)}" +
+            $"&token={Uri.EscapeDataString(encodedToken)}";
+
+        var safeResetUrl =
+            System.Net.WebUtility.HtmlEncode(resetUrl);
+
+        var safeName =
+            System.Net.WebUtility.HtmlEncode(user.FullName);
+
+        var message = new EmailMessage
+        {
+            To = user.Email!,
+            Subject = "Reset your MTMS password",
+            HtmlBody = $"""
+                <h2>MTMS Password Reset</h2>
+                <p>Hello {safeName},</p>
+                <p>We received a request to reset your MTMS account password.</p>
                 <p>
-                    <a href="{confirmationUrl}">
-                        Confirm My Email
+                    <a href="{safeResetUrl}">
+                        Reset My Password
                     </a>
                 </p>
-                <p>If you did not create this account, you can ignore this email.</p>
+                <p>This link is time-limited and can only be used with a valid reset token.</p>
+                <p>If you did not request a password reset, you can safely ignore this email.</p>
                 """
         };
 
