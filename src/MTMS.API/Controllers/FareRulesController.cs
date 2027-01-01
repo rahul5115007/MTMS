@@ -1,9 +1,7 @@
 ﻿
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -23,9 +21,10 @@ public class FareRulesController : ControllerBase
         _fareRuleService = fareRuleService;
     }
 
-    // GET: api/v1/fare-rules/policy/2
     [HttpGet("policy/{farePolicyId:int}")]
-    public async Task<IActionResult> GetRulesByPolicy(int farePolicyId)
+    public async Task<IActionResult> GetRulesByPolicy(
+        int farePolicyId,
+        CancellationToken cancellationToken)
     {
         if (farePolicyId <= 0)
         {
@@ -36,18 +35,28 @@ public class FareRulesController : ControllerBase
         }
 
         var rules = await _fareRuleService.GetRulesByPolicyAsync(
-            farePolicyId);
+            farePolicyId,
+            cancellationToken);
 
-        var response = rules.Select(MapToResponse).ToList();
-
-        return Ok(response);
+        return Ok(rules.Select(MapToResponse).ToList());
     }
 
-    // GET: api/v1/fare-rules/5
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetRuleById(int id)
+    public async Task<IActionResult> GetRuleById(
+        int id,
+        CancellationToken cancellationToken)
     {
-        var rule = await _fareRuleService.GetRuleByIdAsync(id);
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare rule ID is required."
+            });
+        }
+
+        var rule = await _fareRuleService.GetRuleByIdAsync(
+            id,
+            cancellationToken);
 
         if (rule == null)
         {
@@ -60,11 +69,11 @@ public class FareRulesController : ControllerBase
         return Ok(MapToResponse(rule));
     }
 
-    // POST: api/v1/fare-rules
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateRule(
-        [FromBody] CreateFareRuleRequest request)
+        [FromBody] CreateFareRuleRequest request,
+        CancellationToken cancellationToken)
     {
         var rule = new FareRule
         {
@@ -79,7 +88,17 @@ public class FareRulesController : ControllerBase
 
         try
         {
-            await _fareRuleService.AddRuleAsync(rule);
+            await _fareRuleService.AddRuleAsync(
+                rule,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -87,7 +106,8 @@ public class FareRulesController : ControllerBase
         }
 
         var createdRule = await _fareRuleService.GetRuleByIdAsync(
-            rule.Id);
+            rule.Id,
+            cancellationToken);
 
         if (createdRule == null)
         {
@@ -102,27 +122,24 @@ public class FareRulesController : ControllerBase
             MapToResponse(createdRule));
     }
 
-    // PUT: api/v1/fare-rules/5
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateRule(
         int id,
-        [FromBody] UpdateFareRuleRequest request)
+        [FromBody] UpdateFareRuleRequest request,
+        CancellationToken cancellationToken)
     {
-        var existingRule = await _fareRuleService.GetRuleByIdAsync(id);
-
-        if (existingRule == null)
+        if (id <= 0)
         {
-            return NotFound(new
+            return BadRequest(new
             {
-                message = "Fare rule not found."
+                message = "A valid fare rule ID is required."
             });
         }
 
         var rule = new FareRule
         {
             Id = id,
-            FarePolicyId = existingRule.FarePolicyId,
             RuleCode = request.RuleCode,
             RuleName = request.RuleName,
             Description = request.Description,
@@ -133,7 +150,13 @@ public class FareRulesController : ControllerBase
 
         try
         {
-            await _fareRuleService.UpdateRuleAsync(rule);
+            await _fareRuleService.UpdateRuleAsync(
+                rule,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (KeyNotFoundException ex)
         {
@@ -147,14 +170,29 @@ public class FareRulesController : ControllerBase
         return NoContent();
     }
 
-    // DELETE: api/v1/fare-rules/5
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeleteRule(int id)
+    public async Task<IActionResult> DeleteRule(
+        int id,
+        CancellationToken cancellationToken)
     {
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare rule ID is required."
+            });
+        }
+
         try
         {
-            await _fareRuleService.DeleteRuleAsync(id);
+            await _fareRuleService.DeleteRuleAsync(
+                id,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (KeyNotFoundException ex)
         {

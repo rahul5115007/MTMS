@@ -1,6 +1,5 @@
 ﻿
 using System.Security.Claims;
-
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
@@ -17,23 +16,30 @@ namespace MTMS.Web.Controllers;
 
 public class AccountController : Controller
 {
+    private const string SessionIdClaimType = "mtms_session_id";
+
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly IMfaLoginChallengeService _mfaLoginChallengeService;
     private readonly IAuthenticatorSecretStore _authenticatorSecretStore;
     private readonly IAuthenticatorService _authenticatorService;
     private readonly IMfaRecoveryCodeService _mfaRecoveryCodeService;
-
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly IUserLoginHistoryService _userLoginHistoryService;
+    private readonly ISecurityDetectionService _securityDetectionService;
+    private readonly IUserSessionService _userSessionService;
 
     public AccountController(
-    UserManager<ApplicationUser> userManager,
-    SignInManager<ApplicationUser> signInManager,
-    IMfaLoginChallengeService mfaLoginChallengeService,
-    IAuthenticatorSecretStore authenticatorSecretStore,
-    IAuthenticatorService authenticatorService,
-    IMfaRecoveryCodeService mfaRecoveryCodeService,
-    IHttpClientFactory httpClientFactory)
+        UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
+        IMfaLoginChallengeService mfaLoginChallengeService,
+        IAuthenticatorSecretStore authenticatorSecretStore,
+        IAuthenticatorService authenticatorService,
+        IMfaRecoveryCodeService mfaRecoveryCodeService,
+        IHttpClientFactory httpClientFactory,
+        IUserLoginHistoryService userLoginHistoryService,
+        ISecurityDetectionService securityDetectionService,
+        IUserSessionService userSessionService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -42,6 +48,9 @@ public class AccountController : Controller
         _authenticatorService = authenticatorService;
         _mfaRecoveryCodeService = mfaRecoveryCodeService;
         _httpClientFactory = httpClientFactory;
+        _userLoginHistoryService = userLoginHistoryService;
+        _securityDetectionService = securityDetectionService;
+        _userSessionService = userSessionService;
     }
 
     // ==========================================
@@ -56,7 +65,6 @@ public class AccountController : Controller
             return RedirectToAction("Index", "Home");
 
         ViewData["ReturnUrl"] = returnUrl;
-
         return View(new LoginViewModel());
     }
 
@@ -82,8 +90,24 @@ public class AccountController : Controller
 
         var user = await _userManager.FindByEmailAsync(model.Email);
 
-        if (user == null || !user.IsActive || !user.EmailConfirmed)
+        if (user == null)
         {
+            ModelState.AddModelError(
+                string.Empty,
+                "Invalid email or password.");
+
+            model.Password = string.Empty;
+            return View(model);
+        }
+
+        if (!user.IsActive || !user.EmailConfirmed)
+        {
+            await RecordLoginHistoryAsync(
+                user,
+                "Password",
+                false,
+                "Inactive account or unverified email");
+
             ModelState.AddModelError(
                 string.Empty,
                 "Invalid email or password.");
@@ -99,7 +123,25 @@ public class AccountController : Controller
             lockoutOnFailure: true);
 
         if (result.Succeeded)
+        {
+            await CreateMvcSessionAsync(
+                user,
+                "Password",
+                model.RememberMe);
+
+            await RecordLoginHistoryAsync(
+                user,
+                "Password",
+                true);
+
             return RedirectToLocal(returnUrl);
+        }
+
+        await RecordLoginHistoryAsync(
+            user,
+            "Password",
+            false,
+            result.IsLockedOut ? "Account locked" : "Invalid credentials");
 
         if (result.IsLockedOut)
         {
@@ -115,7 +157,6 @@ public class AccountController : Controller
         }
 
         model.Password = string.Empty;
-
         return View(model);
     }
 
@@ -189,7 +230,6 @@ public class AccountController : Controller
                 safeReturnUrl);
         }
 
-        // Verify Google's email-verification claim.
         var verifiedEmail =
             info.Principal.FindFirstValue("urn:google:verified_email");
 
@@ -223,7 +263,6 @@ public class AccountController : Controller
 
         email = email.Trim();
 
-        // Link an existing MTMS account.
         user = await _userManager.FindByEmailAsync(email);
 
         if (user != null)
@@ -252,7 +291,6 @@ public class AccountController : Controller
                 safeReturnUrl);
         }
 
-        // Create a new local MTMS account.
         var fullName =
             info.Principal.FindFirstValue(ClaimTypes.Name) ??
             info.Principal.FindFirstValue("name") ??
@@ -324,7 +362,26 @@ public class AccountController : Controller
                 bypassTwoFactor: false);
 
         if (result.Succeeded)
+        {
+            var user = await _userManager.FindByLoginAsync(
+                info.LoginProvider,
+                info.ProviderKey);
+
+            if (user != null)
+            {
+                await CreateMvcSessionAsync(
+                    user,
+                    "Google",
+                    isPersistent: false);
+
+                await RecordLoginHistoryAsync(
+                    user,
+                    "Google",
+                    true);
+            }
+
             return LocalRedirect(returnUrl);
+        }
 
         if (result.IsLockedOut)
         {
@@ -372,7 +429,7 @@ public class AccountController : Controller
     }
 
     // ==========================================
-    // MFA VERIFICATION PAGE
+    // MFA VERIFICATION
     // ==========================================
 
     [AllowAnonymous]
@@ -469,7 +526,6 @@ public class AccountController : Controller
         var verified = false;
         var totpMatched = false;
 
-        // Verify authenticator-app TOTP.
         if (code.Length == 6 && code.All(char.IsAsciiDigit))
         {
             var secret =
@@ -499,7 +555,6 @@ public class AccountController : Controller
             }
         }
 
-        // Verify recovery code only when the code was not a matching TOTP.
         if (!totpMatched)
         {
             verified =
@@ -542,14 +597,18 @@ public class AccountController : Controller
             return View();
         }
 
-        // Issue the MVC Identity cookie only after MFA succeeds.
-        await _signInManager.SignInAsync(
+        await CreateMvcSessionAsync(
             user,
+            "Google + MFA",
             isPersistent: false);
+
+        await RecordLoginHistoryAsync(
+            user,
+            "Google + MFA",
+            true);
 
         return LocalRedirect(returnUrl);
     }
-
 
     // ==========================================
     // FORGOT PASSWORD
@@ -614,7 +673,6 @@ public class AccountController : Controller
     {
         return View();
     }
-
 
     // ==========================================
     // RESET PASSWORD
@@ -705,37 +763,70 @@ public class AccountController : Controller
         return View(model);
     }
 
-
     // ==========================================
-    // API RESPONSE HELPER
+    // LOGIN HISTORY
     // ==========================================
 
-    private static async Task<string?> ReadApiMessageAsync(
-        HttpResponseMessage response)
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> LoginHistory()
     {
-        try
+        var user = await _userManager.GetUserAsync(User);
+
+        if (user == null)
+            return RedirectToAction(nameof(Login));
+
+        var history =
+            await _userLoginHistoryService.GetUserHistoryAsync(
+                user.Id,
+                take: 50,
+                cancellationToken: HttpContext.RequestAborted);
+
+        var model = history.Select(item => new LoginHistoryViewModel
         {
-            await using var stream =
-                await response.Content.ReadAsStreamAsync();
+            LoginAtUtc = item.LoginAtUtc,
+            IpAddress = item.IpAddress,
+            Browser = item.Browser,
+            OperatingSystem = item.OperatingSystem,
+            LoginMethod = item.LoginMethod,
+            IsSuccessful = item.IsSuccessful,
+            FailureReason = item.FailureReason
+        }).ToList();
 
-            using var document =
-                await JsonDocument.ParseAsync(stream);
-
-            if (document.RootElement.TryGetProperty(
-                    "message",
-                    out var message))
-            {
-                return message.GetString();
-            }
-        }
-        catch (JsonException)
-        {
-            // Return the default message if the API response
-            // is not valid JSON.
-        }
-
-        return null;
+        return View(model);
     }
+
+    // ==========================================
+    // LOGOUT
+    // ==========================================
+
+    [Authorize]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        var userId = _userManager.GetUserId(User);
+
+        var sessionIdValue =
+            User.FindFirstValue(SessionIdClaimType);
+
+        if (!string.IsNullOrWhiteSpace(userId) &&
+            Guid.TryParse(sessionIdValue, out var sessionId))
+        {
+            await _userSessionService.RevokeSessionAsync(
+                sessionId,
+                userId,
+                HttpContext.RequestAborted);
+        }
+
+        await _signInManager.SignOutAsync();
+
+        return RedirectToAction(nameof(Login));
+    }
+
+    // ==========================================
+    // REGISTRATION
+    // ==========================================
 
     [AllowAnonymous]
     [HttpGet]
@@ -812,14 +903,45 @@ public class AccountController : Controller
         return View();
     }
 
+    // ==========================================
+    // EMAIL CONFIRMATION
+    // ==========================================
+
     [AllowAnonymous]
     [HttpGet]
-    public async Task<IActionResult> ConfirmEmail(
-    string? userId,
-    string? token)
+    public IActionResult ConfirmEmail(
+        string? userId,
+        string? token)
     {
+        Response.Headers["Cache-Control"] = "no-store, no-cache";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
         if (string.IsNullOrWhiteSpace(userId) ||
             string.IsNullOrWhiteSpace(token))
+        {
+            return View("EmailConfirmationFailed");
+        }
+
+        var model = new ConfirmEmailViewModel
+        {
+            UserId = userId,
+            Token = token
+        };
+
+        return View(model);
+    }
+
+    [AllowAnonymous]
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmEmail(
+        ConfirmEmailViewModel model)
+    {
+        Response.Headers["Cache-Control"] = "no-store, no-cache";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+
+        if (string.IsNullOrWhiteSpace(model.UserId) ||
+            string.IsNullOrWhiteSpace(model.Token))
         {
             return View("EmailConfirmationFailed");
         }
@@ -828,12 +950,13 @@ public class AccountController : Controller
         {
             var client = _httpClientFactory.CreateClient("MTMSApi");
 
-            var url =
-                $"api/v1/auth/confirm-email" +
-                $"?userId={Uri.EscapeDataString(userId)}" +
-                $"&token={Uri.EscapeDataString(token)}";
-
-            var response = await client.GetAsync(url);
+            var response = await client.PostAsJsonAsync(
+                "api/v1/auth/confirm-email",
+                new
+                {
+                    userId = model.UserId,
+                    token = model.Token
+                });
 
             if (response.IsSuccessStatusCode)
             {
@@ -858,6 +981,9 @@ public class AccountController : Controller
     {
         return View();
     }
+    // ==========================================
+    // RESEND EMAIL CONFIRMATION
+    // ==========================================
 
     [AllowAnonymous]
     [HttpGet]
@@ -924,17 +1050,133 @@ public class AccountController : Controller
     }
 
     // ==========================================
-    // LOGOUT
+    // MVC SESSION CREATION
     // ==========================================
 
-    [Authorize]
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Logout()
+    private async Task CreateMvcSessionAsync(
+        ApplicationUser user,
+        string loginMethod,
+        bool isPersistent)
     {
-        await _signInManager.SignOutAsync();
+        var (browser, operatingSystem) = GetClientDetails();
 
-        return RedirectToAction(nameof(Login));
+        var session = await _userSessionService.CreateSessionAsync(
+            userId: user.Id,
+            familyId: null,
+            authenticationType: "MVC",
+            loginMethod: loginMethod,
+            expiresAtUtc: DateTime.UtcNow.AddMinutes(30),
+            ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            browser: browser,
+            operatingSystem: operatingSystem,
+            cancellationToken: HttpContext.RequestAborted);
+
+        var claims = new[]
+        {
+            new Claim(
+                SessionIdClaimType,
+                session.Id.ToString())
+        };
+
+        await _signInManager.SignInWithClaimsAsync(
+            user,
+            isPersistent,
+            claims);
+    }
+
+    // ==========================================
+    // LOGIN HISTORY + SECURITY DETECTION
+    // ==========================================
+
+    private async Task RecordLoginHistoryAsync(
+        ApplicationUser user,
+        string loginMethod,
+        bool isSuccessful,
+        string? failureReason = null)
+    {
+        var (browser, operatingSystem) = GetClientDetails();
+
+        var loginHistory = new MTMS.Domain.Entities.UserLoginHistory
+        {
+            UserId = user.Id,
+            Email = user.Email ?? user.UserName ?? string.Empty,
+            IpAddress = HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Browser = browser,
+            OperatingSystem = operatingSystem,
+            LoginMethod = loginMethod,
+            IsSuccessful = isSuccessful,
+            FailureReason = failureReason
+        };
+
+        await _userLoginHistoryService.RecordAsync(
+            loginHistory,
+            HttpContext.RequestAborted);
+
+        await _securityDetectionService.DetectSuspiciousActivityAsync(
+            loginHistory,
+            HttpContext.RequestAborted);
+    }
+
+    private (string Browser, string OperatingSystem) GetClientDetails()
+    {
+        var userAgent = Request.Headers.UserAgent.ToString();
+
+        var browser =
+            userAgent.Contains("Edg/", StringComparison.OrdinalIgnoreCase)
+                ? "Microsoft Edge"
+            : userAgent.Contains("Chrome/", StringComparison.OrdinalIgnoreCase)
+                ? "Google Chrome"
+            : userAgent.Contains("Firefox/", StringComparison.OrdinalIgnoreCase)
+                ? "Mozilla Firefox"
+            : userAgent.Contains("Safari/", StringComparison.OrdinalIgnoreCase)
+                ? "Safari"
+            : "Unknown";
+
+        var operatingSystem =
+            userAgent.Contains("Windows", StringComparison.OrdinalIgnoreCase)
+                ? "Windows"
+            : userAgent.Contains("Android", StringComparison.OrdinalIgnoreCase)
+                ? "Android"
+            : userAgent.Contains("iPhone", StringComparison.OrdinalIgnoreCase) ||
+              userAgent.Contains("iPad", StringComparison.OrdinalIgnoreCase)
+                ? "iOS"
+            : userAgent.Contains("Mac OS", StringComparison.OrdinalIgnoreCase)
+                ? "macOS"
+            : userAgent.Contains("Linux", StringComparison.OrdinalIgnoreCase)
+                ? "Linux"
+            : "Unknown";
+
+        return (browser, operatingSystem);
+    }
+
+    // ==========================================
+    // API RESPONSE HELPER
+    // ==========================================
+
+    private static async Task<string?> ReadApiMessageAsync(
+        HttpResponseMessage response)
+    {
+        try
+        {
+            await using var stream =
+                await response.Content.ReadAsStreamAsync();
+
+            using var document =
+                await JsonDocument.ParseAsync(stream);
+
+            if (document.RootElement.TryGetProperty(
+                    "message",
+                    out var message))
+            {
+                return message.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            // Use the default error message for non-JSON responses.
+        }
+
+        return null;
     }
 
     // ==========================================

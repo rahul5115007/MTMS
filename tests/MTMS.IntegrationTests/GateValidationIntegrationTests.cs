@@ -462,4 +462,143 @@ public class GateValidationIntegrationTests
             await CleanupAsync(data);
         }
     }
+
+    // 13
+    [Fact]
+    public async Task ValidateAndUseTokenAsync_ConcurrentRequests_OnlyOneSucceeds()
+    {
+        var data = await CreateTestDataAsync();
+
+        try
+        {
+            await using var context1 = _fixture.CreateNewContext();
+            await using var context2 = _fixture.CreateNewContext();
+
+            var service1 = new GateValidationService(context1);
+            var service2 = new GateValidationService(context2);
+
+            var task1 = service1.ValidateAndUseTokenAsync(
+                data.TokenNumber,
+                data.GateStation.Id);
+
+            var task2 = service2.ValidateAndUseTokenAsync(
+                data.TokenNumber,
+                data.GateStation.Id);
+
+            var results = await Task.WhenAll(task1, task2);
+
+            Assert.Equal(1, results.Count(result => result));
+
+            var savedToken = await _fixture.Context.TokenTransactions
+                .AsNoTracking()
+                .FirstAsync(t => t.Id == data.Token!.Id);
+
+            Assert.Equal("Used", savedToken.Status);
+            Assert.NotNull(savedToken.UsedAt);
+
+            var logs = await _fixture.Context.GateValidationLogs
+                .AsNoTracking()
+                .Where(l => l.TokenNumber == data.TokenNumber)
+                .ToListAsync();
+
+            Assert.Equal(2, logs.Count);
+            Assert.Single(logs.Where(l => l.IsSuccessful));
+            Assert.Single(logs.Where(l => !l.IsSuccessful));
+        }
+        finally
+        {
+            await CleanupAsync(data);
+        }
+    }
+
+    // 14
+    [Fact]
+    public async Task ValidateAndUseTokenAsync_OverlengthToken_ReturnsFalse()
+    {
+        var data = await CreateTestDataAsync(createToken: false);
+
+        try
+        {
+            var longTokenNumber = new string('A', 51);
+
+            var result = await CreateService()
+                .ValidateAndUseTokenAsync(
+                    longTokenNumber,
+                    data.GateStation.Id);
+
+            Assert.False(result);
+
+            var log = await _fixture.Context.GateValidationLogs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(l =>
+                    l.GateStationId == data.GateStation.Id);
+
+            Assert.NotNull(log);
+            Assert.False(log.IsSuccessful);
+            Assert.Equal("Invalid token number.", log.ResultMessage);
+        }
+        finally
+        {
+            await CleanupAsync(data);
+        }
+    }
+
+    // 15
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task ValidateAndUseTokenAsync_InvalidGateStationId_ReturnsFalse(
+        int gateStationId)
+    {
+        var data = await CreateTestDataAsync();
+
+        try
+        {
+            var result = await CreateService()
+                .ValidateAndUseTokenAsync(
+                    data.TokenNumber,
+                    gateStationId);
+
+            Assert.False(result);
+
+            var log = await _fixture.Context.GateValidationLogs
+                .AsNoTracking()
+                .FirstOrDefaultAsync(l =>
+                    l.TokenNumber == data.TokenNumber);
+
+            Assert.NotNull(log);
+            Assert.False(log.IsSuccessful);
+            Assert.Equal("Unknown", log.GateStationName);
+        }
+        finally
+        {
+            await CleanupAsync(data);
+        }
+    }
+
+    // 16
+    [Fact]
+    public async Task ValidateAndUseTokenAsync_CancelledRequest_ThrowsOperationCanceledException()
+    {
+        var data = await CreateTestDataAsync();
+
+        try
+        {
+            using var cancellationTokenSource =
+                new CancellationTokenSource();
+
+            await cancellationTokenSource.CancelAsync();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                async () =>
+                    await CreateService().ValidateAndUseTokenAsync(
+                        data.TokenNumber,
+                        data.GateStation.Id,
+                        cancellationTokenSource.Token));
+        }
+        finally
+        {
+            await CleanupAsync(data);
+        }
+    }
 }

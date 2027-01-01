@@ -1,9 +1,7 @@
 ﻿
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 
@@ -24,14 +22,26 @@ public class RouteCalculationController : ControllerBase
     }
 
     [HttpPost("shortest-route")]
-    [ProducesResponseType(typeof(RouteCalculationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(
+        typeof(RouteCalculationResponse),
+        StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CalculateShortestRoute(
-        [FromBody] RouteCalculationRequest request)
+        [FromBody] RouteCalculationRequest request,
+        CancellationToken cancellationToken)
     {
+        if (request.OriginStationId <= 0 ||
+            request.DestinationStationId <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "Valid origin and destination station IDs must be provided."
+            });
+        }
+
         if (request.OriginStationId == request.DestinationStationId)
         {
             return BadRequest(new
@@ -43,7 +53,8 @@ public class RouteCalculationController : ControllerBase
         var result = await _routeCalculationService
             .CalculateShortestRouteAsync(
                 request.OriginStationId,
-                request.DestinationStationId);
+                request.DestinationStationId,
+                cancellationToken);
 
         if (result == null)
         {

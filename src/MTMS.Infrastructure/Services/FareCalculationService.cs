@@ -8,6 +8,9 @@ namespace MTMS.Infrastructure.Services;
 
 public class FareCalculationService : IFareCalculationService
 {
+    private const decimal MaximumDistanceKm = 1000m;
+    private const decimal MaximumFare = 10000m;
+
     private readonly MTMSDbContext _context;
     private readonly IRouteCalculationService _routeCalculationService;
 
@@ -23,70 +26,124 @@ public class FareCalculationService : IFareCalculationService
         int originStationId,
         int destinationStationId,
         DateTime journeyDate,
-        string fareProduct = "Standard")
+        string fareProduct = "Standard",
+        CancellationToken cancellationToken = default)
     {
-        // Step 1: Calculate shortest route.
+        // Step 1: Validate input.
+        if (originStationId <= 0 ||
+            destinationStationId <= 0 ||
+            originStationId == destinationStationId)
+        {
+            return null;
+        }
+
+        if (journeyDate == DateTime.MinValue ||
+            journeyDate == DateTime.MaxValue)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(fareProduct))
+        {
+            return null;
+        }
+
+        fareProduct = fareProduct.Trim();
+
+        if (fareProduct.Equals(
+                "Standard",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            fareProduct = "Standard";
+        }
+        else if (fareProduct.Equals(
+                     "Airport Express",
+                     StringComparison.OrdinalIgnoreCase))
+        {
+            fareProduct = "Airport Express";
+        }
+        else
+        {
+            return null;
+        }
+
+        DateTime date = journeyDate.Date;
+
+        // Step 2: Calculate shortest route.
         var route = await _routeCalculationService
             .CalculateShortestRouteAsync(
                 originStationId,
-                destinationStationId);
+                destinationStationId,
+                cancellationToken);
 
         if (route == null)
+        {
             return null;
+        }
 
-        // Step 2: Find applicable active fare policy.
+        // Step 3: Find the applicable active fare policy.
         var policy = await _context.FarePolicies
+            .AsNoTracking()
             .Include(p => p.FareSlabs)
             .Where(p =>
                 p.IsActive &&
                 p.FareProduct == fareProduct &&
-                p.EffectiveFrom.Date <= journeyDate.Date &&
+                p.EffectiveFrom.Date <= date &&
                 (p.EffectiveTo == null ||
-                 p.EffectiveTo.Value.Date >= journeyDate.Date))
+                 p.EffectiveTo.Value.Date >= date))
             .OrderByDescending(p => p.EffectiveFrom)
-            .FirstOrDefaultAsync();
+            .ThenByDescending(p => p.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (policy == null)
+        {
             return null;
+        }
 
-        // Step 3: Validate complete fare slab structure.
+        // Step 4: Validate the complete fare slab structure.
         var slabs = policy.FareSlabs
             .OrderBy(s => s.MinimumDistanceKm)
+            .ThenBy(s => s.Id)
             .ToList();
 
         if (!AreSlabsComplete(slabs))
+        {
             return null;
+        }
 
-        // Step 4: Check Sunday or national holiday.
+        // Step 5: Check Sunday or national holiday.
         bool isSundayOrHoliday =
-            journeyDate.DayOfWeek == DayOfWeek.Sunday;
+            date.DayOfWeek == DayOfWeek.Sunday;
 
         if (!isSundayOrHoliday)
         {
             isSundayOrHoliday = await _context.HolidayCalendars
+                .AsNoTracking()
                 .AnyAsync(h =>
                     h.IsActive &&
-                    h.HolidayDate.Date == journeyDate.Date &&
-                    h.HolidayType == "National");
+                    h.HolidayDate.Date == date &&
+                    h.HolidayType == "National",
+                    cancellationToken);
         }
 
-        // Step 5: Find matching distance slab.
+        // Step 6: Find matching distance slab.
+        // Minimum is inclusive; maximum is exclusive.
         var slab = slabs.FirstOrDefault(s =>
-            (s.MinimumDistanceKm == 0
-                ? route.TotalDistanceKm >= s.MinimumDistanceKm
-                : route.TotalDistanceKm > s.MinimumDistanceKm) &&
+            route.TotalDistanceKm >= s.MinimumDistanceKm &&
             (s.MaximumDistanceKm == null ||
-             route.TotalDistanceKm <= s.MaximumDistanceKm));
+             route.TotalDistanceKm < s.MaximumDistanceKm.Value));
 
         if (slab == null)
+        {
             return null;
+        }
 
-        // Step 6: Select applicable fare.
+        // Step 7: Select applicable fare.
         decimal fare = isSundayOrHoliday
             ? slab.SundayHolidayFare
             : slab.WeekdayFare;
 
-        // Step 7: Return fare calculation result.
+        // Step 8: Return calculation result.
         return new FareCalculationResult
         {
             OriginStationId = originStationId,
@@ -108,34 +165,55 @@ public class FareCalculationService : IFareCalculationService
         List<MTMS.Domain.Entities.FareSlab> slabs)
     {
         if (slabs.Count == 0)
+        {
             return false;
+        }
 
         // First slab must start at zero.
         if (slabs[0].MinimumDistanceKm != 0)
+        {
             return false;
+        }
 
         for (int i = 0; i < slabs.Count; i++)
         {
             var current = slabs[i];
 
-            // Every slab must have a valid range.
-            if (current.MaximumDistanceKm.HasValue &&
-                current.MaximumDistanceKm.Value <=
-                current.MinimumDistanceKm)
+            if (current.MinimumDistanceKm < 0 ||
+                current.MinimumDistanceKm > MaximumDistanceKm)
             {
                 return false;
             }
 
-            // Only the final slab can have no maximum.
+            if (current.MaximumDistanceKm.HasValue)
+            {
+                if (current.MaximumDistanceKm.Value <=
+                        current.MinimumDistanceKm ||
+                    current.MaximumDistanceKm.Value > MaximumDistanceKm)
+                {
+                    return false;
+                }
+            }
+
+            if (current.WeekdayFare < 0 ||
+                current.WeekdayFare > MaximumFare ||
+                current.SundayHolidayFare < 0 ||
+                current.SundayHolidayFare > MaximumFare)
+            {
+                return false;
+            }
+
+            // Only the final slab can be open-ended.
             if (i < slabs.Count - 1)
             {
                 if (!current.MaximumDistanceKm.HasValue)
+                {
                     return false;
+                }
 
                 var next = slabs[i + 1];
 
-                // Next slab must start exactly where
-                // the previous slab ended.
+                // Adjacent slabs must have no gaps or overlaps.
                 if (next.MinimumDistanceKm !=
                     current.MaximumDistanceKm.Value)
                 {
@@ -146,7 +224,9 @@ public class FareCalculationService : IFareCalculationService
             {
                 // Final slab must be open-ended.
                 if (current.MaximumDistanceKm.HasValue)
+                {
                     return false;
+                }
             }
         }
 

@@ -2,7 +2,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -24,16 +23,19 @@ public class HolidayCalendarController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<List<HolidayCalendarResponse>>> GetAllHolidays()
+    public async Task<ActionResult<List<HolidayCalendarResponse>>> GetAllHolidays(
+        CancellationToken cancellationToken)
     {
-        var holidays = await _holidayService.GetAllHolidaysAsync();
+        var holidays = await _holidayService.GetAllHolidaysAsync(
+            cancellationToken);
 
         return Ok(holidays.Select(MapToResponse).ToList());
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<HolidayCalendarResponse>> GetHolidayById(
-        int id)
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -43,11 +45,16 @@ public class HolidayCalendarController : ControllerBase
             });
         }
 
-        var holiday = await _holidayService.GetHolidayByIdAsync(id);
+        var holiday = await _holidayService.GetHolidayByIdAsync(
+            id,
+            cancellationToken);
 
         if (holiday == null)
         {
-            return NotFound();
+            return NotFound(new
+            {
+                message = "Holiday not found."
+            });
         }
 
         return Ok(MapToResponse(holiday));
@@ -56,7 +63,8 @@ public class HolidayCalendarController : ControllerBase
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<ActionResult<HolidayCalendarResponse>> CreateHoliday(
-        [FromBody] CreateHolidayRequest request)
+        [FromBody] CreateHolidayRequest request,
+        CancellationToken cancellationToken)
     {
         var holiday = new HolidayCalendar
         {
@@ -68,20 +76,27 @@ public class HolidayCalendarController : ControllerBase
 
         try
         {
-            await _holidayService.AddHolidayAsync(holiday);
+            await _holidayService.AddHolidayAsync(
+                holiday,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
         }
 
-        var createdHoliday =
-            await _holidayService.GetHolidayByIdAsync(holiday.Id);
+        var createdHoliday = await _holidayService.GetHolidayByIdAsync(
+            holiday.Id,
+            cancellationToken);
 
         if (createdHoliday == null)
         {
             return Problem(
-                detail : "The holiday was created but could not be retrieved.",
+                detail: "The holiday was created but could not be retrieved.",
                 statusCode: StatusCodes.Status500InternalServerError);
         }
 
@@ -95,7 +110,8 @@ public class HolidayCalendarController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateHoliday(
         int id,
-        [FromBody] UpdateHolidayRequest request)
+        [FromBody] UpdateHolidayRequest request,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -105,26 +121,28 @@ public class HolidayCalendarController : ControllerBase
             });
         }
 
-        var existingHoliday =
-            await _holidayService.GetHolidayByIdAsync(id);
-
-        if (existingHoliday == null)
+        var holiday = new HolidayCalendar
         {
-            return NotFound();
-        }
-
-        existingHoliday.HolidayName = request.HolidayName;
-        existingHoliday.HolidayDate = request.HolidayDate;
-        existingHoliday.HolidayType = request.HolidayType;
-        existingHoliday.IsActive = request.IsActive;
+            Id = id,
+            HolidayName = request.HolidayName,
+            HolidayDate = request.HolidayDate,
+            HolidayType = request.HolidayType,
+            IsActive = request.IsActive
+        };
 
         try
         {
-            await _holidayService.UpdateHolidayAsync(existingHoliday);
+            await _holidayService.UpdateHolidayAsync(
+                holiday,
+                cancellationToken);
         }
-        catch (KeyNotFoundException)
+        catch (ArgumentException ex)
         {
-            return NotFound();
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -136,7 +154,9 @@ public class HolidayCalendarController : ControllerBase
 
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeactivateHoliday(int id)
+    public async Task<IActionResult> DeactivateHoliday(
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -148,11 +168,17 @@ public class HolidayCalendarController : ControllerBase
 
         try
         {
-            await _holidayService.DeactivateHolidayAsync(id);
+            await _holidayService.DeactivateHolidayAsync(
+                id,
+                cancellationToken);
         }
-        catch (KeyNotFoundException)
+        catch (ArgumentException ex)
         {
-            return NotFound();
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
 
         return NoContent();

@@ -1,7 +1,7 @@
-﻿using Asp.Versioning;
+﻿
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -21,26 +21,32 @@ public class StationsController : ControllerBase
         _stationService = stationService;
     }
 
-    // GET: api/v1/stations
-    // GET: api/v1/stations?search=Rajiv
-
     [HttpGet]
     public async Task<IActionResult> GetAllStations(
-        [FromQuery] string? search)
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
     {
+        if (search?.Length > 100)
+        {
+            return BadRequest(new
+            {
+                message = "Search term cannot exceed 100 characters."
+            });
+        }
+
         var stations = string.IsNullOrWhiteSpace(search)
-            ? await _stationService.GetAllStationsAsync()
-            : await _stationService.SearchStationsAsync(search.Trim());
+            ? await _stationService.GetAllStationsAsync(cancellationToken)
+            : await _stationService.SearchStationsAsync(
+                search.Trim(),
+                cancellationToken);
 
-        var response = stations.Select(ToResponse).ToList();
-
-        return Ok(response);
+        return Ok(stations.Select(ToResponse).ToList());
     }
 
-    // GET: api/v1/stations/1
-
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetStationById(int id)
+    public async Task<IActionResult> GetStationById(
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -50,7 +56,9 @@ public class StationsController : ControllerBase
             });
         }
 
-        var station = await _stationService.GetStationByIdAsync(id);
+        var station = await _stationService.GetStationByIdAsync(
+            id,
+            cancellationToken);
 
         if (station == null)
         {
@@ -63,12 +71,11 @@ public class StationsController : ControllerBase
         return Ok(ToResponse(station));
     }
 
-    // POST: api/v1/stations
-
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateStation(
-        [FromBody] CreateStationRequest request)
+        [FromBody] CreateStationRequest request,
+        CancellationToken cancellationToken)
     {
         var station = new Station
         {
@@ -79,33 +86,34 @@ public class StationsController : ControllerBase
 
         try
         {
-            await _stationService.AddStationAsync(station);
+            await _stationService.AddStationAsync(
+                station,
+                cancellationToken);
         }
-        catch (InvalidOperationException ex)
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException)
         {
             return Conflict(new
             {
-                message = ex.Message
+                message = "This station code already exists."
             });
         }
 
         return CreatedAtAction(
             nameof(GetStationById),
-            new
-            {
-                version = "1.0",
-                id = station.Id
-            },
+            new { version = "1.0", id = station.Id },
             ToResponse(station));
     }
-
-    // PUT: api/v1/stations/1
 
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateStation(
         int id,
-        [FromBody] UpdateStationRequest request)
+        [FromBody] UpdateStationRequest request,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -125,7 +133,13 @@ public class StationsController : ControllerBase
 
         try
         {
-            await _stationService.UpdateStationAsync(station);
+            await _stationService.UpdateStationAsync(
+                station,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (KeyNotFoundException)
         {
@@ -134,23 +148,22 @@ public class StationsController : ControllerBase
                 message = "Station not found."
             });
         }
-        catch (InvalidOperationException ex)
+        catch (InvalidOperationException)
         {
             return Conflict(new
             {
-                message = ex.Message
+                message = "This station code already exists."
             });
         }
 
         return NoContent();
     }
 
-    // DELETE: api/v1/stations/1
-    // Performs soft deactivation.
-
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeactivateStation(int id)
+    public async Task<IActionResult> DeactivateStation(
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -162,7 +175,9 @@ public class StationsController : ControllerBase
 
         try
         {
-            await _stationService.DeactivateStationAsync(id);
+            await _stationService.DeactivateStationAsync(
+                id,
+                cancellationToken);
         }
         catch (KeyNotFoundException)
         {

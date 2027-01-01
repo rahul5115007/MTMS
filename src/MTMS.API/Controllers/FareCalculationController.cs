@@ -2,7 +2,6 @@
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs.FareCalculation;
 using MTMS.Application.Interfaces;
 
@@ -29,14 +28,37 @@ public class FareCalculationController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> CalculateFare(
-        [FromBody] FareCalculationRequest request)
+        [FromBody] FareCalculationRequest request,
+        CancellationToken cancellationToken)
     {
+        if (request.OriginStationId <= 0 ||
+            request.DestinationStationId <= 0)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid station",
+                Detail = "Origin and destination station IDs must be greater than zero.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
         if (request.OriginStationId == request.DestinationStationId)
         {
             return BadRequest(new ProblemDetails
             {
                 Title = "Invalid journey",
                 Detail = "Origin and destination stations must be different.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        if (request.JourneyDate == DateTime.MinValue ||
+            request.JourneyDate == DateTime.MaxValue)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid journey date",
+                Detail = "A valid journey date is required.",
                 Status = StatusCodes.Status400BadRequest
             });
         }
@@ -51,11 +73,29 @@ public class FareCalculationController : ControllerBase
             });
         }
 
+        string fareProduct = request.FareProduct.Trim();
+
+        if (!fareProduct.Equals(
+                "Standard",
+                StringComparison.OrdinalIgnoreCase) &&
+            !fareProduct.Equals(
+                "Airport Express",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Unsupported fare product",
+                Detail = "Supported fare products are Standard and Airport Express.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
         var result = await _fareCalculationService.CalculateFareAsync(
             request.OriginStationId,
             request.DestinationStationId,
             request.JourneyDate,
-            request.FareProduct.Trim());
+            fareProduct,
+            cancellationToken);
 
         if (result == null)
         {

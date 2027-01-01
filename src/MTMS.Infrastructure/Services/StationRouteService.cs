@@ -8,6 +8,9 @@ namespace MTMS.Infrastructure.Services;
 
 public class StationRouteService : IStationRouteService
 {
+    private const int MaximumResults = 500;
+    private const decimal MaximumDistanceKm = 1000m;
+
     private readonly MTMSDbContext _context;
 
     public StationRouteService(MTMSDbContext context)
@@ -15,34 +18,50 @@ public class StationRouteService : IStationRouteService
         _context = context;
     }
 
-    public async Task<List<StationRoute>> GetAllRoutesAsync()
+    public async Task<List<StationRoute>> GetAllRoutesAsync(
+        CancellationToken cancellationToken = default)
     {
         return await _context.StationRoutes
             .Include(r => r.FromStation)
             .Include(r => r.ToStation)
             .AsNoTracking()
             .OrderBy(r => r.FromStation!.StationName)
-            .ToListAsync();
+            .ThenBy(r => r.ToStation!.StationName)
+            .Take(MaximumResults)
+            .ToListAsync(cancellationToken);
     }
 
-    public async Task<StationRoute?> GetRouteByIdAsync(int id)
+    public async Task<StationRoute?> GetRouteByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default)
     {
+        if (id <= 0)
+            return null;
+
         return await _context.StationRoutes
             .Include(r => r.FromStation)
             .Include(r => r.ToStation)
-            .FirstOrDefaultAsync(r => r.Id == id);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                r => r.Id == id,
+                cancellationToken);
     }
 
-    public async Task AddRouteAsync(StationRoute route)
+    public async Task AddRouteAsync(
+        StationRoute route,
+        CancellationToken cancellationToken = default)
     {
-        await ValidateRouteAsync(route);
+        ArgumentNullException.ThrowIfNull(route);
+
+        await ValidateRouteAsync(route, cancellationToken);
 
         bool duplicate = await _context.StationRoutes
             .AnyAsync(r =>
                 (r.FromStationId == route.FromStationId &&
                  r.ToStationId == route.ToStationId) ||
                 (r.FromStationId == route.ToStationId &&
-                 r.ToStationId == route.FromStationId));
+                 r.ToStationId == route.FromStationId),
+                cancellationToken);
 
         if (duplicate)
         {
@@ -51,20 +70,28 @@ public class StationRouteService : IStationRouteService
         }
 
         _context.StationRoutes.Add(route);
-        await _context.SaveChangesAsync();
+
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpdateRouteAsync(StationRoute route)
+    public async Task UpdateRouteAsync(
+        StationRoute route,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(route);
+
+        if (route.Id <= 0)
+            throw new ArgumentException("Invalid route ID.");
+
         var existing = await _context.StationRoutes
-            .FirstOrDefaultAsync(r => r.Id == route.Id);
+            .FirstOrDefaultAsync(
+                r => r.Id == route.Id,
+                cancellationToken);
 
         if (existing == null)
-        {
             throw new KeyNotFoundException("Route not found.");
-        }
 
-        await ValidateRouteAsync(route);
+        await ValidateRouteAsync(route, cancellationToken);
 
         bool duplicate = await _context.StationRoutes
             .AnyAsync(r =>
@@ -72,7 +99,8 @@ public class StationRouteService : IStationRouteService
                 ((r.FromStationId == route.FromStationId &&
                   r.ToStationId == route.ToStationId) ||
                  (r.FromStationId == route.ToStationId &&
-                  r.ToStationId == route.FromStationId)));
+                  r.ToStationId == route.FromStationId)),
+                cancellationToken);
 
         if (duplicate)
         {
@@ -85,42 +113,50 @@ public class StationRouteService : IStationRouteService
         existing.DistanceKm = route.DistanceKm;
         existing.IsActive = route.IsActive;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task DeactivateRouteAsync(int id)
+    public async Task DeactivateRouteAsync(
+        int id,
+        CancellationToken cancellationToken = default)
     {
-        var route = await _context.StationRoutes.FindAsync(id);
+        if (id <= 0)
+            throw new ArgumentException("Invalid route ID.");
+
+        var route = await _context.StationRoutes
+            .FirstOrDefaultAsync(
+                r => r.Id == id,
+                cancellationToken);
 
         if (route == null)
-        {
             throw new KeyNotFoundException("Route not found.");
-        }
 
         route.IsActive = false;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task ValidateRouteAsync(StationRoute route)
+    private async Task ValidateRouteAsync(
+        StationRoute route,
+        CancellationToken cancellationToken)
     {
         if (route.FromStationId <= 0 ||
             route.ToStationId <= 0)
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Valid origin and destination stations must be selected.");
         }
 
         if (route.FromStationId == route.ToStationId)
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Origin and destination stations cannot be the same.");
         }
 
         if (route.DistanceKm <= 0 ||
-            route.DistanceKm > 1000)
+            route.DistanceKm > MaximumDistanceKm)
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Route distance must be greater than zero and cannot exceed 1000 km.");
         }
 
@@ -131,13 +167,13 @@ public class StationRouteService : IStationRouteService
         };
 
         var activeStationCount = await _context.Stations
-            .CountAsync(s =>
-                stationIds.Contains(s.Id) &&
-                s.IsActive);
+            .CountAsync(
+                s => stationIds.Contains(s.Id) && s.IsActive,
+                cancellationToken);
 
         if (activeStationCount != 2)
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Both stations must exist and be active.");
         }
     }

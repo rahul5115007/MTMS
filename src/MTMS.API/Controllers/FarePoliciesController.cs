@@ -1,9 +1,7 @@
 ﻿
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -24,22 +22,35 @@ public class FarePoliciesController : ControllerBase
         _farePolicyService = farePolicyService;
     }
 
-    // GET: api/v1/fare-policies
     [HttpGet]
-    public async Task<IActionResult> GetAllPolicies()
+    public async Task<IActionResult> GetAllPolicies(
+        CancellationToken cancellationToken)
     {
-        var policies = await _farePolicyService.GetAllPoliciesAsync();
+        var policies = await _farePolicyService
+            .GetAllPoliciesAsync(cancellationToken);
 
-        var response = policies.Select(MapToResponse).ToList();
+        var response = policies
+            .Select(MapToResponse)
+            .ToList();
 
         return Ok(response);
     }
 
-    // GET: api/v1/fare-policies/5
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetPolicyById(int id)
+    public async Task<IActionResult> GetPolicyById(
+        int id,
+        CancellationToken cancellationToken)
     {
-        var policy = await _farePolicyService.GetPolicyByIdAsync(id);
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare policy ID is required."
+            });
+        }
+
+        var policy = await _farePolicyService
+            .GetPolicyByIdAsync(id, cancellationToken);
 
         if (policy == null)
         {
@@ -52,11 +63,11 @@ public class FarePoliciesController : ControllerBase
         return Ok(MapToResponse(policy));
     }
 
-    // POST: api/v1/fare-policies
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreatePolicy(
-        [FromBody] CreateFarePolicyRequest request)
+        [FromBody] CreateFarePolicyRequest request,
+        CancellationToken cancellationToken)
     {
         var policy = new FarePolicy
         {
@@ -69,15 +80,21 @@ public class FarePoliciesController : ControllerBase
 
         try
         {
-            await _farePolicyService.AddPolicyAsync(policy);
+            await _farePolicyService.AddPolicyAsync(
+                policy,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
             return Conflict(new { message = ex.Message });
         }
 
-        var createdPolicy =
-            await _farePolicyService.GetPolicyByIdAsync(policy.Id);
+        var createdPolicy = await _farePolicyService
+            .GetPolicyByIdAsync(policy.Id, cancellationToken);
 
         if (createdPolicy == null)
         {
@@ -92,13 +109,21 @@ public class FarePoliciesController : ControllerBase
             MapToResponse(createdPolicy));
     }
 
-    // PUT: api/v1/fare-policies/5
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdatePolicy(
         int id,
-        [FromBody] UpdateFarePolicyRequest request)
+        [FromBody] UpdateFarePolicyRequest request,
+        CancellationToken cancellationToken)
     {
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare policy ID is required."
+            });
+        }
+
         var policy = new FarePolicy
         {
             Id = id,
@@ -111,11 +136,17 @@ public class FarePoliciesController : ControllerBase
 
         try
         {
-            await _farePolicyService.UpdatePolicyAsync(policy);
+            await _farePolicyService.UpdatePolicyAsync(
+                policy,
+                cancellationToken);
         }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -125,18 +156,33 @@ public class FarePoliciesController : ControllerBase
         return NoContent();
     }
 
-    // DELETE: api/v1/fare-policies/5
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeactivatePolicy(int id)
+    public async Task<IActionResult> DeactivatePolicy(
+        int id,
+        CancellationToken cancellationToken)
     {
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare policy ID is required."
+            });
+        }
+
         try
         {
-            await _farePolicyService.DeactivatePolicyAsync(id);
+            await _farePolicyService.DeactivatePolicyAsync(
+                id,
+                cancellationToken);
         }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
 
         return NoContent();

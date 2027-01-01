@@ -1,9 +1,12 @@
 # MTMS – Metro Token Management System
 
-MTMS is an ASP.NET Core MVC-based metro token management and fare calculation system inspired by DMRC operations. It simulates metro station management, route calculation, fare processing, token issuance, and automated gate validation.
+MTMS is an ASP.NET Core-based metro token management and fare calculation simulation inspired by DMRC operations. It supports station and metro line management, route calculation, fare processing, token issuance, gate validation, and administrative operations.
+
+The project is developed in releases. Release 1 established the core metro management workflows, while Release 2 expanded the application with REST APIs, authentication capabilities, and security features.
 
 ## Features
 
+### Core Metro Management
 - Station and metro line management
 - Station-line mapping and route management
 - Distance-based fare calculation
@@ -11,34 +14,52 @@ MTMS is an ASP.NET Core MVC-based metro token management and fare calculation sy
 - Holiday calendar management
 - Metro token issuance with cash payment simulation
 - Gate validation and duplicate token prevention
-- Admin and Operator role-based authentication
+- Admin and Operator role-based access
 - User management and audit logging
-- SQL Server database integration
+
+### Release 2 – API and Security
+- Versioned REST API
+- JWT authentication and refresh token management
+- Email verification and password recovery
+- Google OAuth sign-in
+- Authenticator-based TOTP multi-factor authentication
+- MFA recovery codes
+- User login history
+- Suspicious login detection and security event logging
+- User session management and revocation
+- Role-based API authorization
+- Authentication rate limiting
+- HTTP security headers and application logging
 
 ## Technology Stack
 
 - C#
-- ASP.NET Core MVC
+- ASP.NET Core MVC and Web API
 - Entity Framework Core
 - SQL Server
 - ASP.NET Core Identity
+- JWT authentication
 - xUnit
 - HTML, CSS, Bootstrap
+- Serilog
+- Postman
 
 ## Architecture
 
 The project follows a layered architecture:
 
 - **MTMS.Domain** – Domain entities and business models
-- **MTMS.Application** – Application interfaces and business logic
+- **MTMS.Application** – Application interfaces and abstractions
 - **MTMS.Infrastructure** – Database access and service implementations
 - **MTMS.Web** – MVC controllers, views, and web application
+- **MTMS.API** – REST API controllers and API configuration
 - **MTMS.UnitTests** – Unit testing
 - **MTMS.IntegrationTests** – SQL Server integration testing
 
 ## Testing
 
-Release 1 verification includes:
+### Release 1
+Release 1 verification included:
 
 - 152 reported passing integration test cases
 - End-to-end application workflow verification
@@ -48,6 +69,19 @@ Release 1 verification includes:
 - Database persistence verification
 - Release configuration build and regression testing
 
+### Release 2
+Release 2 verification includes:
+
+- API testing through Postman
+- Manual authentication workflow verification
+- Manual security regression checks
+- Role-based authorization checks
+- Partial automated integration-test verification
+
+The complete Release 2 integration-test suite and Playwright end-to-end testing remain outstanding.
+
+See [Release 2 Documentation](docs/release-2/RELEASE-2.md) and [Testing Documentation](docs/release-2/TESTING.md).
+
 ## Project Scope
 
 MTMS is an educational and simulation project. It does not connect to physical DMRC gates or payment infrastructure.
@@ -56,13 +90,14 @@ Fare configurations are project test data and should not be treated as official 
 
 ## Future Improvements
 
-Planned for future releases:
+The following activities are deferred to future releases:
 
-- Enhanced error handling and centralized logging
-- Production deployment improvements
-- Advanced security and session management
-- Additional monitoring and diagnostics
+- Playwright end-to-end automation
+- Production deployment and hosting
+- CI/CD automation
+- Extended monitoring and diagnostics
+- Further dependency and security maintenance
 
 ## Project Purpose
 
-To demonstrate practical software development, layered architecture, database management, authentication, business logic implementation, and software testing through a metro token management simulation.
+To demonstrate practical software development, layered architecture, database management, authentication, REST API development, business logic implementation, and software testing through a metro token management simulation.

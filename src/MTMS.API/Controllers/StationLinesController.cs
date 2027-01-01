@@ -23,10 +23,11 @@ public class StationLinesController : ControllerBase
 
     // GET: api/v1/station-lines
     [HttpGet]
-    public async Task<ActionResult<List<StationLineResponse>>> GetAll()
+    public async Task<ActionResult<List<StationLineResponse>>> GetAll(
+        CancellationToken cancellationToken)
     {
         var stations = await _stationLineService
-            .GetAllStationsWithLinesAsync();
+            .GetAllStationsWithLinesAsync(cancellationToken);
 
         return Ok(stations.Select(MapStation).ToList());
     }
@@ -34,10 +35,14 @@ public class StationLinesController : ControllerBase
     // GET: api/v1/station-lines/station/1
     [HttpGet("station/{stationId:int}")]
     public async Task<ActionResult<StationLineResponse>> GetByStation(
-        int stationId)
+        int stationId,
+        CancellationToken cancellationToken)
     {
+        if (stationId <= 0)
+            return BadRequest(new { message = "Invalid station ID." });
+
         var station = await _stationLineService
-            .GetStationWithLinesAsync(stationId);
+            .GetStationWithLinesAsync(stationId, cancellationToken);
 
         if (station == null)
             return NotFound(new { message = "Station not found." });
@@ -50,15 +55,27 @@ public class StationLinesController : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AssignLines(
         int stationId,
-        [FromBody] AssignStationLinesRequest request)
+        [FromBody] AssignStationLinesRequest request,
+        CancellationToken cancellationToken)
     {
+        if (stationId <= 0)
+            return BadRequest(new { message = "Invalid station ID." });
+
         try
         {
             await _stationLineService.AssignLinesToStationAsync(
                 stationId,
-                request.MetroLineIds);
+                request.MetroLineIds,
+                cancellationToken);
         }
-        catch (InvalidOperationException ex)
+        catch (KeyNotFoundException)
+        {
+            return NotFound(new
+            {
+                message = "Station not found or inactive."
+            });
+        }
+        catch (ArgumentException ex)
         {
             return BadRequest(new { message = ex.Message });
         }
@@ -69,20 +86,25 @@ public class StationLinesController : ControllerBase
     // GET: api/v1/station-lines/line/1
     [HttpGet("line/{metroLineId:int}")]
     public async Task<ActionResult<List<StationLineResponse>>> GetByLine(
-        int metroLineId)
+        int metroLineId,
+        CancellationToken cancellationToken)
     {
+        if (metroLineId <= 0)
+            return BadRequest(new { message = "Invalid metro line ID." });
+
         var stations = await _stationLineService
-            .GetStationsByLineAsync(metroLineId);
+            .GetStationsByLineAsync(metroLineId, cancellationToken);
 
         return Ok(stations.Select(MapStationWithoutLines).ToList());
     }
 
     // GET: api/v1/station-lines/interchanges
     [HttpGet("interchanges")]
-    public async Task<ActionResult<List<StationLineResponse>>> GetInterchanges()
+    public async Task<ActionResult<List<StationLineResponse>>> GetInterchanges(
+        CancellationToken cancellationToken)
     {
         var stations = await _stationLineService
-            .GetInterchangeStationsAsync();
+            .GetInterchangeStationsAsync(cancellationToken);
 
         return Ok(stations.Select(MapStation).ToList());
     }

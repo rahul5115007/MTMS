@@ -22,16 +22,18 @@ public class TokenIssuanceService : ITokenIssuanceService
         int originStationId,
         int destinationStationId,
         DateTime journeyDate,
-        string fareProduct = "Standard")
+        string fareProduct = "Standard",
+        CancellationToken cancellationToken = default)
     {
         // Step 1: Validate journey date.
-        // Release 1 tokens are valid only on the date of issue.
-        if (journeyDate.Date != DateTime.Today)
+        if (journeyDate == DateTime.MinValue ||
+            journeyDate == DateTime.MaxValue ||
+            journeyDate.Date != DateTime.Today)
         {
             return null;
         }
 
-        // Step 2: Validate origin and destination.
+        // Step 2: Validate station IDs.
         if (originStationId <= 0 ||
             destinationStationId <= 0 ||
             originStationId == destinationStationId)
@@ -39,30 +41,69 @@ public class TokenIssuanceService : ITokenIssuanceService
             return null;
         }
 
-        // Step 3: Validate fare product.
-        if (fareProduct != "Standard" &&
-            fareProduct != "Airport Express")
+        // Step 3: Normalize and validate fare product.
+        if (string.IsNullOrWhiteSpace(fareProduct))
         {
             return null;
         }
+
+        fareProduct = fareProduct.Trim();
+
+        if (fareProduct.Equals(
+                "Standard",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            fareProduct = "Standard";
+        }
+        else if (fareProduct.Equals(
+                     "Airport Express",
+                     StringComparison.OrdinalIgnoreCase))
+        {
+            fareProduct = "Airport Express";
+        }
+        else
+        {
+            return null;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         // Step 4: Calculate applicable fare.
         var fareResult = await _fareCalculationService.CalculateFareAsync(
             originStationId,
             destinationStationId,
             journeyDate,
-            fareProduct);
+            fareProduct,
+            cancellationToken);
 
         if (fareResult == null)
         {
             return null;
         }
 
-        // Step 5: Generate unique token number.
-        var tokenNumber =
-            $"MTM-{DateTime.Now:yyyyMMdd}-{Guid.NewGuid():N}";
+        // Step 5: Validate fare calculation result.
+        if (fareResult.OriginStationId != originStationId ||
+            fareResult.DestinationStationId != destinationStationId ||
+            fareResult.TotalDistanceKm <= 0 ||
+            fareResult.FareAmount < 0 ||
+            fareResult.FarePolicyId <= 0 ||
+            fareResult.FareSlabId <= 0 ||
+            string.IsNullOrWhiteSpace(fareResult.FareProduct) ||
+            string.IsNullOrWhiteSpace(fareResult.PolicyName) ||
+            fareResult.StationNames == null ||
+            fareResult.StationNames.Count < 2 ||
+            fareResult.StationNames.Any(string.IsNullOrWhiteSpace))
+        {
+            return null;
+        }
 
-        // Step 6: Create token transaction.
+        // Step 6: Generate unique token number.
+        var issuedAtUtc = DateTime.UtcNow;
+
+        var tokenNumber =
+            $"MTM-{issuedAtUtc:yyyyMMdd}-{Guid.NewGuid():N}";
+
+        // Step 7: Create token transaction.
         var transaction = new TokenTransaction
         {
             TokenNumber = tokenNumber,
@@ -82,16 +123,16 @@ public class TokenIssuanceService : ITokenIssuanceService
             FareSlabId = fareResult.FareSlabId,
 
             JourneyDate = journeyDate.Date,
-            IssuedAt = DateTime.Now,
+            IssuedAt = issuedAtUtc,
 
             PaymentMethod = "Cash",
             Status = "Issued"
         };
 
-        // Step 7: Save token in SQL Server.
+        // Step 8: Save token transaction.
         _context.TokenTransactions.Add(transaction);
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
 
         return transaction;
     }

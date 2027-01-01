@@ -34,12 +34,17 @@ public static class DependencyInjection
         services.AddScoped<ITokenManagementService, TokenManagementService>();
         services.AddScoped<IGateValidationService, GateValidationService>();
         services.AddScoped<IAdministrationService, AdministrationService>();
+        services.AddScoped<IUserLoginHistoryService, UserLoginHistoryService>();
         services.Configure<EmailSettings>(
         configuration.GetSection("EmailSettings"));
 
         services.AddScoped<IEmailService, EmailService>();
         services.Configure<EmailOtpSettings>(
     configuration.GetSection("EmailOtpSettings"));
+
+        services.AddScoped<
+    ISecurityDetectionService,
+    SecurityDetectionService>();
 
         services.AddScoped<IEmailOtpService, EmailOtpService>();
 
@@ -69,6 +74,12 @@ public static class DependencyInjection
     MfaRecoveryCodeService>();
 
         services.AddScoped<ITotpReplayProtectionService, TotpReplayProtectionService>();
+
+        services.AddScoped<
+    ISecurityEventService,
+    SecurityEventService>();
+
+        services.AddScoped<IUserSessionService, UserSessionService>();
 
         return services;
     }

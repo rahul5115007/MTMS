@@ -1,9 +1,7 @@
 ﻿
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -24,29 +22,30 @@ public class StationRoutesController : ControllerBase
         _stationRouteService = stationRouteService;
     }
 
-    // ---------------------------------------------------------
-    // GET ALL ROUTES
-    // ---------------------------------------------------------
-
     [HttpGet]
-    [ProducesResponseType(typeof(List<StationRouteResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAllRoutes()
+    [ProducesResponseType(
+        typeof(List<StationRouteResponse>),
+        StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAllRoutes(
+        CancellationToken cancellationToken)
     {
-        var routes = await _stationRouteService.GetAllRoutesAsync();
+        var routes = await _stationRouteService.GetAllRoutesAsync(
+            cancellationToken);
 
         var response = routes.Select(MapToResponse).ToList();
 
         return Ok(response);
     }
 
-    // ---------------------------------------------------------
-    // GET ROUTE BY ID
-    // ---------------------------------------------------------
-
     [HttpGet("{id:int}")]
-    [ProducesResponseType(typeof(StationRouteResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(
+        typeof(StationRouteResponse),
+        StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetRouteById(int id)
+    public async Task<IActionResult> GetRouteById(
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -56,7 +55,9 @@ public class StationRoutesController : ControllerBase
             });
         }
 
-        var route = await _stationRouteService.GetRouteByIdAsync(id);
+        var route = await _stationRouteService.GetRouteByIdAsync(
+            id,
+            cancellationToken);
 
         if (route == null)
         {
@@ -69,17 +70,16 @@ public class StationRoutesController : ControllerBase
         return Ok(MapToResponse(route));
     }
 
-    // ---------------------------------------------------------
-    // CREATE ROUTE
-    // ---------------------------------------------------------
-
     [HttpPost]
     [Authorize(Roles = "Admin")]
-    [ProducesResponseType(typeof(StationRouteResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(
+        typeof(StationRouteResponse),
+        StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CreateRoute(
-        [FromBody] CreateStationRouteRequest request)
+        [FromBody] CreateStationRouteRequest request,
+        CancellationToken cancellationToken)
     {
         var route = new StationRoute
         {
@@ -91,10 +91,14 @@ public class StationRoutesController : ControllerBase
 
         try
         {
-            await _stationRouteService.AddRouteAsync(route);
+            await _stationRouteService.AddRouteAsync(
+                route,
+                cancellationToken);
 
             var createdRoute =
-                await _stationRouteService.GetRouteByIdAsync(route.Id);
+                await _stationRouteService.GetRouteByIdAsync(
+                    route.Id,
+                    cancellationToken);
 
             if (createdRoute == null)
             {
@@ -103,29 +107,20 @@ public class StationRoutesController : ControllerBase
                     statusCode: StatusCodes.Status500InternalServerError);
             }
 
-            var response = MapToResponse(createdRoute);
-
             return CreatedAtAction(
                 nameof(GetRouteById),
                 new { version = "1.0", id = route.Id },
-                response);
+                MapToResponse(createdRoute));
         }
         catch (InvalidOperationException ex)
         {
-            if (ex.Message.Contains(
-                "already exists",
-                StringComparison.OrdinalIgnoreCase))
-            {
-                return Conflict(new { message = ex.Message });
-            }
-
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
             return BadRequest(new { message = ex.Message });
         }
     }
-
-    // ---------------------------------------------------------
-    // UPDATE ROUTE
-    // ---------------------------------------------------------
 
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
@@ -135,7 +130,8 @@ public class StationRoutesController : ControllerBase
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> UpdateRoute(
         int id,
-        [FromBody] UpdateStationRouteRequest request)
+        [FromBody] UpdateStationRouteRequest request,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -156,7 +152,9 @@ public class StationRoutesController : ControllerBase
 
         try
         {
-            await _stationRouteService.UpdateRouteAsync(route);
+            await _stationRouteService.UpdateRouteAsync(
+                route,
+                cancellationToken);
 
             return NoContent();
         }
@@ -166,27 +164,22 @@ public class StationRoutesController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            if (ex.Message.Contains(
-                "already exists",
-                StringComparison.OrdinalIgnoreCase))
-            {
-                return Conflict(new { message = ex.Message });
-            }
-
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
             return BadRequest(new { message = ex.Message });
         }
     }
-
-    // ---------------------------------------------------------
-    // DEACTIVATE ROUTE
-    // ---------------------------------------------------------
 
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeactivateRoute(int id)
+    public async Task<IActionResult> DeactivateRoute(
+        int id,
+        CancellationToken cancellationToken)
     {
         if (id <= 0)
         {
@@ -198,7 +191,9 @@ public class StationRoutesController : ControllerBase
 
         try
         {
-            await _stationRouteService.DeactivateRouteAsync(id);
+            await _stationRouteService.DeactivateRouteAsync(
+                id,
+                cancellationToken);
 
             return NoContent();
         }
@@ -206,11 +201,11 @@ public class StationRoutesController : ControllerBase
         {
             return NotFound(new { message = ex.Message });
         }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
-
-    // ---------------------------------------------------------
-    // RESPONSE MAPPING
-    // ---------------------------------------------------------
 
     private static StationRouteResponse MapToResponse(
         StationRoute route)

@@ -1,4 +1,5 @@
-﻿<!DOCTYPE html>
+﻿
+<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
@@ -37,6 +38,7 @@
                 <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
 
                     <ul class="navbar-nav flex-grow-1">
+
                         @if (User.IsInRole("Admin"))
                         {
                             <li class="nav-item">
@@ -52,6 +54,14 @@
                                    asp-controller="UserManagement"
                                    asp-action="AuditLogs">
                                     Audit Logs
+                                </a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link text-dark"
+                                   asp-controller="Security"
+                                   asp-action="Index">
+                                    Security Dashboard
                                 </a>
                             </li>
                         }
@@ -80,6 +90,22 @@
 
                         @if (User.Identity != null && User.Identity.IsAuthenticated)
                         {
+                            <li class="nav-item">
+                                <a class="nav-link text-dark"
+                                   asp-controller="Account"
+                                   asp-action="LoginHistory">
+                                    Login History
+                                </a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link text-dark"
+                                   asp-controller="Sessions"
+                                   asp-action="Index">
+                                    My Active Sessions
+                                </a>
+                            </li>
+
                             <li class="nav-item">
                                 <span class="nav-link text-dark">
                                     Welcome, @User.Identity.Name

@@ -24,20 +24,14 @@ public class GateValidationController : ControllerBase
 
     [HttpPost("validate")]
     public async Task<ActionResult<GateValidationResponse>> Validate(
-        [FromBody] GateValidationRequest request)
+        [FromBody] GateValidationRequest request,
+        CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.TokenNumber))
-        {
-            return BadRequest(new
-            {
-                message = "Token number is required."
-            });
-        }
-
         var isSuccessful =
             await _gateValidationService.ValidateAndUseTokenAsync(
                 request.TokenNumber,
-                request.GateStationId);
+                request.GateStationId,
+                cancellationToken);
 
         var response = new GateValidationResponse
         {

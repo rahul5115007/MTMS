@@ -2,6 +2,12 @@
 
 @{
     ViewData["Title"] = "Token Management";
+
+    int currentPage = ViewBag.CurrentPage ?? 1;
+    int pageSize = ViewBag.PageSize ?? 20;
+    bool hasPreviousPage = ViewBag.HasPreviousPage ?? false;
+    bool hasNextPage = ViewBag.HasNextPage ?? false;
+    string searchTerm = ViewBag.SearchTerm ?? string.Empty;
 }
 
 <h2>Token Management</h2>
@@ -12,7 +18,7 @@
     <div class="input-group mb-3">
         <input type="text"
                name="searchTerm"
-               value="@ViewBag.SearchTerm"
+               value="@searchTerm"
                class="form-control"
                placeholder="Search token number or station name" />
 
@@ -27,7 +33,10 @@
 </form>
 
 <p>
-    <strong>Total Records:</strong> @Model.Count
+    <strong>Records on this page:</strong> @Model.Count
+    <br />
+    <strong>Page:</strong> @currentPage
+    <strong>Page Size:</strong> @pageSize
 </p>
 
 <table class="table table-bordered table-striped">
@@ -79,3 +88,52 @@
         }
     </tbody>
 </table>
+
+@if (Model.Any())
+{
+    <nav aria-label="Token pagination">
+        <ul class="pagination">
+
+            @if (hasPreviousPage)
+            {
+                <li class="page-item">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-page="@(currentPage - 1)"
+                       asp-route-searchTerm="@searchTerm">
+                        Previous
+                    </a>
+                </li>
+            }
+            else
+            {
+                <li class="page-item disabled">
+                    <span class="page-link">Previous</span>
+                </li>
+            }
+
+            <li class="page-item active">
+                <span class="page-link">@currentPage</span>
+            </li>
+
+            @if (hasNextPage)
+            {
+                <li class="page-item">
+                    <a class="page-link"
+                       asp-action="Index"
+                       asp-route-page="@(currentPage + 1)"
+                       asp-route-searchTerm="@searchTerm">
+                        Next
+                    </a>
+                </li>
+            }
+            else
+            {
+                <li class="page-item disabled">
+                    <span class="page-link">Next</span>
+                </li>
+            }
+
+        </ul>
+    </nav>
+}

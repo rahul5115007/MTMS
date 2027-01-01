@@ -1,12 +1,12 @@
 ﻿
 using System.Security.Claims;
 using System.Text;
-
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.AspNetCore.RateLimiting;
 
 using MTMS.API.DTOs;
 using MTMS.API.Services;
@@ -24,6 +24,7 @@ public class AuthController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IJwtTokenService _jwtTokenService;
     private readonly IRefreshTokenService _refreshTokenService;
+    private readonly IUserSessionService _userSessionService;
     private readonly IEmailService _emailService;
     private readonly IEmailOtpService _emailOtpService;
     private readonly IConfiguration _configuration;
@@ -37,6 +38,7 @@ public class AuthController : ControllerBase
         UserManager<ApplicationUser> userManager,
         IJwtTokenService jwtTokenService,
         IRefreshTokenService refreshTokenService,
+        IUserSessionService userSessionService,
         IEmailService emailService,
         IEmailOtpService emailOtpService,
         IConfiguration configuration,
@@ -49,6 +51,7 @@ public class AuthController : ControllerBase
         _userManager = userManager;
         _jwtTokenService = jwtTokenService;
         _refreshTokenService = refreshTokenService;
+        _userSessionService = userSessionService;
         _emailService = emailService;
         _emailOtpService = emailOtpService;
         _configuration = configuration;
@@ -61,6 +64,7 @@ public class AuthController : ControllerBase
 
     // REGISTER OPERATOR
     [AllowAnonymous]
+    [EnableRateLimiting("Register")]
     [HttpPost("register")]
     public async Task<IActionResult> Register(
         [FromBody] RegisterRequest request)
@@ -122,13 +126,12 @@ public class AuthController : ControllerBase
 
     // CONFIRM EMAIL
     [AllowAnonymous]
-    [HttpGet("confirm-email")]
+    [HttpPost("confirm-email")]
     public async Task<IActionResult> ConfirmEmail(
-        [FromQuery] string userId,
-        [FromQuery] string token)
+        [FromBody] ConfirmEmailRequest request)
     {
-        if (string.IsNullOrWhiteSpace(userId) ||
-            string.IsNullOrWhiteSpace(token))
+        if (string.IsNullOrWhiteSpace(request.UserId) ||
+            string.IsNullOrWhiteSpace(request.Token))
         {
             return BadRequest(new
             {
@@ -136,7 +139,7 @@ public class AuthController : ControllerBase
             });
         }
 
-        var user = await _userManager.FindByIdAsync(userId);
+        var user = await _userManager.FindByIdAsync(request.UserId);
 
         if (user == null)
         {
@@ -157,7 +160,7 @@ public class AuthController : ControllerBase
         try
         {
             var decodedToken = Encoding.UTF8.GetString(
-                WebEncoders.Base64UrlDecode(token));
+                WebEncoders.Base64UrlDecode(request.Token));
 
             var result = await _userManager.ConfirmEmailAsync(
                 user,
@@ -187,6 +190,7 @@ public class AuthController : ControllerBase
 
     // RESEND CONFIRMATION EMAIL
     [AllowAnonymous]
+    [EnableRateLimiting("ResendConfirmation")]
     [HttpPost("resend-confirmation")]
     public async Task<IActionResult> ResendConfirmation(
         [FromBody] ResendConfirmationRequest request)
@@ -211,6 +215,7 @@ public class AuthController : ControllerBase
 
     // FORGOT PASSWORD
     [AllowAnonymous]
+    [EnableRateLimiting("ForgotPassword")]
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(
         [FromBody] ForgotPasswordRequest request)
@@ -235,6 +240,7 @@ public class AuthController : ControllerBase
 
     // RESET PASSWORD
     [AllowAnonymous]
+    [EnableRateLimiting("ResetPassword")]
     [HttpPost("reset-password")]
     public async Task<IActionResult> ResetPassword(
         [FromBody] ResetPasswordRequest request)
@@ -270,9 +276,13 @@ public class AuthController : ControllerBase
                 });
             }
 
+            // Revoke all existing MVC and API sessions.
+            await _userSessionService.RevokeAllSessionsAsync(
+                user.Id);
+
             return Ok(new
             {
-                message = "Your password has been reset successfully. You can now log in."
+                message = "Your password has been reset successfully. All existing sessions have been revoked. Please log in again."
             });
         }
         catch (FormatException)
@@ -283,9 +293,9 @@ public class AuthController : ControllerBase
             });
         }
     }
-
     // PASSWORD LOGIN
     [AllowAnonymous]
+    [EnableRateLimiting("Login")]
     [HttpPost("login")]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request)
@@ -336,11 +346,14 @@ public class AuthController : ControllerBase
                 });
         }
 
-        return await CreatePrimaryAuthenticationResponseAsync(user);
+        return await CreatePrimaryAuthenticationResponseAsync(
+            user,
+            "Password");
     }
 
     // REQUEST EMAIL OTP
     [AllowAnonymous]
+    [EnableRateLimiting("RequestEmailOtp")]
     [HttpPost("request-otp")]
     public async Task<IActionResult> RequestEmailOtp(
         [FromBody] RequestEmailOtpRequest request,
@@ -358,6 +371,7 @@ public class AuthController : ControllerBase
 
     // VERIFY EMAIL OTP AND LOGIN
     [AllowAnonymous]
+    [EnableRateLimiting("VerifyEmailOtp")]
     [HttpPost("verify-otp")]
     public async Task<IActionResult> VerifyEmailOtp(
         [FromBody] VerifyEmailOtpRequest request,
@@ -389,11 +403,14 @@ public class AuthController : ControllerBase
             });
         }
 
-        return await CreatePrimaryAuthenticationResponseAsync(user);
+        return await CreatePrimaryAuthenticationResponseAsync(
+            user,
+            "Email OTP");
     }
 
     // VERIFY MFA LOGIN
     [AllowAnonymous]
+    [EnableRateLimiting("VerifyMfa")]
     [HttpPost("verify-mfa")]
     public async Task<IActionResult> VerifyMfaLogin(
         [FromBody] VerifyMfaLoginRequest request,
@@ -511,7 +528,9 @@ public class AuthController : ControllerBase
             });
         }
 
-        return Ok(await CreateLoginResponseAsync(user));
+        return Ok(await CreateLoginResponseAsync(
+            user,
+            "Authenticator MFA"));
     }
 
     // REFRESH ACCESS TOKEN
@@ -520,6 +539,31 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Refresh(
         [FromBody] RefreshRequest request)
     {
+        var familyId = await _refreshTokenService.GetFamilyIdAsync(
+            request.RefreshToken);
+
+        if (!familyId.HasValue)
+        {
+            return Unauthorized(new
+            {
+                message = "Refresh token is invalid, expired or revoked. Please log in again."
+            });
+        }
+
+        var session = await _userSessionService
+            .GetActiveSessionByFamilyIdAsync(familyId.Value);
+
+        if (session == null)
+        {
+            await _refreshTokenService.RevokeAsync(
+                request.RefreshToken);
+
+            return Unauthorized(new
+            {
+                message = "Session has expired or been revoked. Please log in again."
+            });
+        }
+
         var result = await _refreshTokenService.RotateAsync(
             request.RefreshToken);
 
@@ -547,16 +591,16 @@ public class AuthController : ControllerBase
         }
 
         var (accessToken, accessExpiresAt) =
-            await _jwtTokenService.CreateAccessTokenAsync(user);
+            await _jwtTokenService.CreateAccessTokenAsync(
+                user,
+                session.Id);
 
         var response = new RefreshResponse
         {
             AccessToken = accessToken,
             ExpiresAt = accessExpiresAt,
-
             RefreshToken = result.NewToken.Token,
-            RefreshTokenExpiresAt =
-                result.NewToken.ExpiresAtUtc
+            RefreshTokenExpiresAt = result.NewToken.ExpiresAtUtc
         };
 
         return Ok(response);
@@ -568,6 +612,22 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> Logout(
         [FromBody] LogoutRequest request)
     {
+        var familyId = await _refreshTokenService.GetFamilyIdAsync(
+            request.RefreshToken);
+
+        if (familyId.HasValue)
+        {
+            var session = await _userSessionService
+                .GetActiveSessionByFamilyIdAsync(familyId.Value);
+
+            if (session != null)
+            {
+                await _userSessionService.RevokeSessionAsync(
+                    session.Id,
+                    session.UserId);
+            }
+        }
+
         await _refreshTokenService.RevokeAsync(
             request.RefreshToken);
 
@@ -576,7 +636,8 @@ public class AuthController : ControllerBase
 
     // HANDLE PRIMARY AUTHENTICATION AND MFA REQUIREMENT
     private async Task<IActionResult> CreatePrimaryAuthenticationResponseAsync(
-        ApplicationUser user)
+        ApplicationUser user,
+        string loginMethod)
     {
         if (user.TwoFactorEnabled)
         {
@@ -592,18 +653,34 @@ public class AuthController : ControllerBase
             });
         }
 
-        return Ok(await CreateLoginResponseAsync(user));
+        return Ok(await CreateLoginResponseAsync(
+            user,
+            loginMethod));
     }
 
-    // CREATE ACCESS TOKEN AND REFRESH TOKEN
+    // CREATE ACCESS TOKEN, REFRESH TOKEN AND API SESSION
     private async Task<LoginResponse> CreateLoginResponseAsync(
-        ApplicationUser user)
+        ApplicationUser user,
+        string loginMethod)
     {
-        var (accessToken, accessExpiresAt) =
-            await _jwtTokenService.CreateAccessTokenAsync(user);
-
         var refreshToken =
             await _refreshTokenService.CreateAsync(user.Id);
+
+        var session = await _userSessionService.CreateSessionAsync(
+            userId: user.Id,
+            familyId: refreshToken.FamilyId,
+            authenticationType: "API",
+            loginMethod: loginMethod,
+            expiresAtUtc: refreshToken.ExpiresAtUtc,
+            ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            browser: Request.Headers.UserAgent.ToString(),
+            operatingSystem: null,
+            cancellationToken: HttpContext.RequestAborted);
+
+        var (accessToken, accessExpiresAt) =
+            await _jwtTokenService.CreateAccessTokenAsync(
+                user,
+                session.Id);
 
         var roles = await _userManager.GetRolesAsync(user);
 
@@ -611,10 +688,8 @@ public class AuthController : ControllerBase
         {
             AccessToken = accessToken,
             ExpiresAt = accessExpiresAt,
-
             RefreshToken = refreshToken.Token,
             RefreshTokenExpiresAt = refreshToken.ExpiresAtUtc,
-
             UserId = user.Id,
             Email = user.Email ?? string.Empty,
             FullName = user.FullName,
@@ -652,29 +727,16 @@ public class AuthController : ControllerBase
             Subject = "Confirm your MTMS email address",
             HtmlBody = $"""
             <h2>Welcome to MTMS</h2>
-
             <p>Hello {System.Net.WebUtility.HtmlEncode(user.FullName)},</p>
-
-            <p>
-                Please confirm your email address by clicking
-                the button below:
-            </p>
-
-            <p>
-                <a href="{confirmationUrl}">
-                    Confirm My Email
-                </a>
-            </p>
-
-            <p>
-                If you did not create this account,
-                you can ignore this email.
-            </p>
+            <p>Please confirm your email address by clicking the button below:</p>
+            <p><a href="{confirmationUrl}">Confirm My Email</a></p>
+            <p>If you did not create this account, you can ignore this email.</p>
             """
         };
 
         await _emailService.SendEmailAsync(message);
     }
+
     // SEND PASSWORD RESET EMAIL
     private async Task SendPasswordResetEmailAsync(
         ApplicationUser user)
@@ -715,11 +777,7 @@ public class AuthController : ControllerBase
                 <h2>MTMS Password Reset</h2>
                 <p>Hello {safeName},</p>
                 <p>We received a request to reset your MTMS account password.</p>
-                <p>
-                    <a href="{safeResetUrl}">
-                        Reset My Password
-                    </a>
-                </p>
+                <p><a href="{safeResetUrl}">Reset My Password</a></p>
                 <p>This link is time-limited and can only be used with a valid reset token.</p>
                 <p>If you did not request a password reset, you can safely ignore this email.</p>
                 """

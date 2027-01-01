@@ -46,6 +46,13 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MfaLoginChallenge> MfaLoginChallenges
     => Set<MfaLoginChallenge>();
 
+    public DbSet<UserLoginHistory> UserLoginHistories
+    => Set<UserLoginHistory>();
+
+    public DbSet<SecurityEvent> SecurityEvents => Set<SecurityEvent>();
+
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         // Configure ASP.NET Core Identity tables first.
@@ -232,6 +239,124 @@ public class MTMSDbContext : IdentityDbContext<ApplicationUser>
             entity.HasOne<ApplicationUser>()
                 .WithMany()
                 .HasForeignKey(challenge => challenge.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // User login history configuration.
+        modelBuilder.Entity<UserLoginHistory>(entity =>
+        {
+            entity.HasKey(history => history.Id);
+
+            entity.Property(history => history.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(history => history.Email)
+                .IsRequired()
+                .HasMaxLength(256);
+
+            entity.Property(history => history.IpAddress)
+                .HasMaxLength(45);
+
+            entity.Property(history => history.Browser)
+                .HasMaxLength(512);
+
+            entity.Property(history => history.OperatingSystem)
+                .HasMaxLength(256);
+
+            entity.Property(history => history.LoginMethod)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(history => history.FailureReason)
+                .HasMaxLength(256);
+
+            entity.HasIndex(history => new
+            {
+                history.UserId,
+                history.LoginAtUtc
+            });
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(history => history.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SecurityEvent>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(e => e.Email)
+                .IsRequired()
+                .HasMaxLength(256);
+
+            entity.Property(e => e.EventType)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(e => e.Description)
+                .IsRequired()
+                .HasMaxLength(1000);
+
+            entity.Property(e => e.IpAddress)
+                .HasMaxLength(45);
+
+            entity.Property(e => e.Browser)
+                .HasMaxLength(512);
+
+            entity.Property(e => e.OperatingSystem)
+                .HasMaxLength(256);
+
+            entity.HasIndex(e => new
+            {
+                e.UserId,
+                e.OccurredAtUtc
+            });
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(e => e.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // User session configuration.
+        modelBuilder.Entity<UserSession>(entity =>
+        {
+            entity.HasKey(session => session.Id);
+
+            entity.Property(session => session.UserId)
+                .IsRequired()
+                .HasMaxLength(450);
+
+            entity.Property(session => session.AuthenticationType)
+                .IsRequired()
+                .HasMaxLength(20);
+
+            entity.Property(session => session.LoginMethod)
+                .IsRequired()
+                .HasMaxLength(32);
+
+            entity.Property(session => session.IpAddress)
+                .HasMaxLength(45);
+
+            entity.Property(session => session.Browser)
+                .HasMaxLength(512);
+
+            entity.Property(session => session.OperatingSystem)
+                .HasMaxLength(256);
+
+            entity.HasIndex(session => session.UserId);
+
+            entity.HasIndex(session => session.FamilyId);
+
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(session => session.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

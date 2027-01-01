@@ -8,6 +8,8 @@ namespace MTMS.Infrastructure.Services;
 
 public class FarePolicyService : IFarePolicyService
 {
+    private const int MaximumResults = 100;
+
     private readonly MTMSDbContext _context;
 
     public FarePolicyService(MTMSDbContext context)
@@ -15,45 +17,71 @@ public class FarePolicyService : IFarePolicyService
         _context = context;
     }
 
-    public async Task<List<FarePolicy>> GetAllPoliciesAsync()
+    public async Task<List<FarePolicy>> GetAllPoliciesAsync(
+        CancellationToken cancellationToken = default)
     {
         return await _context.FarePolicies
             .Include(p => p.FareSlabs)
             .AsNoTracking()
             .OrderBy(p => p.PolicyName)
-            .ToListAsync();
+            .ThenBy(p => p.Id)
+            .Take(MaximumResults)
+            .ToListAsync(cancellationToken);
     }
 
-    public async Task<FarePolicy?> GetPolicyByIdAsync(int id)
+    public async Task<FarePolicy?> GetPolicyByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default)
     {
+        if (id <= 0)
+        {
+            return null;
+        }
+
         return await _context.FarePolicies
             .Include(p => p.FareSlabs)
-            .FirstOrDefaultAsync(p => p.Id == id);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                p => p.Id == id,
+                cancellationToken);
     }
 
-    public async Task AddPolicyAsync(FarePolicy policy)
+    public async Task AddPolicyAsync(
+        FarePolicy policy,
+        CancellationToken cancellationToken = default)
     {
-        ValidatePolicy(policy);
+        ArgumentNullException.ThrowIfNull(policy);
 
-        policy.PolicyName = policy.PolicyName.Trim();
-        policy.FareProduct = policy.FareProduct.Trim();
+        NormalizeAndValidatePolicy(policy);
 
-        policy.EffectiveFrom = policy.EffectiveFrom.Date;
-        policy.EffectiveTo = policy.EffectiveTo?.Date;
-
-        await ValidatePolicyOverlapAsync(policy);
+        await ValidatePolicyOverlapAsync(
+            policy,
+            cancellationToken: cancellationToken);
 
         _context.FarePolicies.Add(policy);
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpdatePolicyAsync(FarePolicy policy)
+    public async Task UpdatePolicyAsync(
+        FarePolicy policy,
+        CancellationToken cancellationToken = default)
     {
-        ValidatePolicy(policy);
+        ArgumentNullException.ThrowIfNull(policy);
+
+        if (policy.Id <= 0)
+        {
+            throw new ArgumentException(
+                "A valid fare policy ID is required.",
+                nameof(policy));
+        }
+
+        NormalizeAndValidatePolicy(policy);
 
         var existingPolicy = await _context.FarePolicies
-            .FirstOrDefaultAsync(p => p.Id == policy.Id);
+            .FirstOrDefaultAsync(
+                p => p.Id == policy.Id,
+                cancellationToken);
 
         if (existingPolicy == null)
         {
@@ -61,13 +89,10 @@ public class FarePolicyService : IFarePolicyService
                 "Fare policy not found.");
         }
 
-        policy.PolicyName = policy.PolicyName.Trim();
-        policy.FareProduct = policy.FareProduct.Trim();
-
-        policy.EffectiveFrom = policy.EffectiveFrom.Date;
-        policy.EffectiveTo = policy.EffectiveTo?.Date;
-
-        await ValidatePolicyOverlapAsync(policy, policy.Id);
+        await ValidatePolicyOverlapAsync(
+            policy,
+            policy.Id,
+            cancellationToken);
 
         existingPolicy.PolicyName = policy.PolicyName;
         existingPolicy.FareProduct = policy.FareProduct;
@@ -75,13 +100,24 @@ public class FarePolicyService : IFarePolicyService
         existingPolicy.EffectiveTo = policy.EffectiveTo;
         existingPolicy.IsActive = policy.IsActive;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task DeactivatePolicyAsync(int id)
+    public async Task DeactivatePolicyAsync(
+        int id,
+        CancellationToken cancellationToken = default)
     {
+        if (id <= 0)
+        {
+            throw new ArgumentException(
+                "A valid fare policy ID is required.",
+                nameof(id));
+        }
+
         var policy = await _context.FarePolicies
-            .FirstOrDefaultAsync(p => p.Id == id);
+            .FirstOrDefaultAsync(
+                p => p.Id == id,
+                cancellationToken);
 
         if (policy == null)
         {
@@ -91,40 +127,63 @@ public class FarePolicyService : IFarePolicyService
 
         policy.IsActive = false;
 
-        await _context.SaveChangesAsync();
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
-    private static void ValidatePolicy(FarePolicy policy)
+    private static void NormalizeAndValidatePolicy(
+        FarePolicy policy)
     {
-        if (policy == null)
-        {
-            throw new ArgumentNullException(nameof(policy));
-        }
+        policy.PolicyName = policy.PolicyName?.Trim()
+            ?? string.Empty;
+
+        policy.FareProduct = policy.FareProduct?.Trim()
+            ?? string.Empty;
 
         if (string.IsNullOrWhiteSpace(policy.PolicyName))
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Policy name is required.");
+        }
+
+        if (policy.PolicyName.Length > 100)
+        {
+            throw new ArgumentException(
+                "Policy name cannot exceed 100 characters.");
         }
 
         if (string.IsNullOrWhiteSpace(policy.FareProduct))
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
                 "Fare product is required.");
         }
 
-        if (policy.EffectiveTo.HasValue &&
-            policy.EffectiveTo.Value.Date <
-            policy.EffectiveFrom.Date)
+        if (policy.FareProduct.Length > 30)
         {
-            throw new InvalidOperationException(
+            throw new ArgumentException(
+                "Fare product cannot exceed 30 characters.");
+        }
+
+        if (policy.EffectiveFrom == DateTime.MinValue)
+        {
+            throw new ArgumentException(
+                "A valid Effective From date is required.");
+        }
+
+        policy.EffectiveFrom = policy.EffectiveFrom.Date;
+        policy.EffectiveTo = policy.EffectiveTo?.Date;
+
+        if (policy.EffectiveTo.HasValue &&
+            policy.EffectiveTo.Value < policy.EffectiveFrom)
+        {
+            throw new ArgumentException(
                 "Effective To cannot be earlier than Effective From.");
         }
     }
 
     private async Task ValidatePolicyOverlapAsync(
         FarePolicy policy,
-        int? excludePolicyId = null)
+        int? excludePolicyId = null,
+        CancellationToken cancellationToken = default)
     {
         // Inactive policies do not participate in overlap validation.
         if (!policy.IsActive)
@@ -132,25 +191,25 @@ public class FarePolicyService : IFarePolicyService
             return;
         }
 
-        var startDate = policy.EffectiveFrom.Date;
-        var endDate = policy.EffectiveTo?.Date;
+        var startDate = policy.EffectiveFrom;
+        var endDate = policy.EffectiveTo;
 
-        var overlappingPolicyExists = await _context.FarePolicies
-            .AnyAsync(existing =>
-                existing.IsActive &&
-                existing.FareProduct == policy.FareProduct &&
-                (!excludePolicyId.HasValue ||
-                 existing.Id != excludePolicyId.Value) &&
+        var overlappingPolicyExists =
+            await _context.FarePolicies.AnyAsync(
+                existing =>
+                    existing.IsActive &&
+                    existing.FareProduct == policy.FareProduct &&
 
-                // Existing policy starts before the new policy ends,
-                // or has no end date.
-                (endDate == null ||
-                 existing.EffectiveFrom <= endDate.Value) &&
+                    (!excludePolicyId.HasValue ||
+                     existing.Id != excludePolicyId.Value) &&
 
-                // Existing policy ends after the new policy starts,
-                // or has no end date.
-                (existing.EffectiveTo == null ||
-                 existing.EffectiveTo >= startDate));
+                    (endDate == null ||
+                     existing.EffectiveFrom <= endDate.Value) &&
+
+                    (existing.EffectiveTo == null ||
+                     existing.EffectiveTo >= startDate),
+
+                cancellationToken);
 
         if (overlappingPolicyExists)
         {

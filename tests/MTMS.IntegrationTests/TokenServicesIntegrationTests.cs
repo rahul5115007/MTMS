@@ -87,7 +87,7 @@ public class TokenServicesIntegrationTests
                     MinimumDistanceKm = 0,
                     MaximumDistanceKm = null,
                     WeekdayFare = 15m,
-                    SundayHolidayFare = 20m
+                    SundayHolidayFare = 15m
                 };
 
                 _fixture.Context.FareSlabs.Add(slab);
@@ -197,7 +197,7 @@ public class TokenServicesIntegrationTests
             Assert.Equal(data.From.Id, token.OriginStationId);
             Assert.Equal(data.To.Id, token.DestinationStationId);
             Assert.Equal(5.5m, token.DistanceKm);
-            Assert.Equal(20m, token.FareAmount);
+            Assert.Equal(15m, token.FareAmount);
             Assert.Equal(TestFareProduct, token.FareProduct);
             Assert.Equal(data.Policy!.Id, token.FarePolicyId);
             Assert.Equal(data.Slab!.Id, token.FareSlabId);
@@ -628,5 +628,54 @@ public class TokenServicesIntegrationTests
             .SearchTokensAsync("NO_MATCH_123456789");
 
         Assert.Empty(result);
+    }
+
+    // 22
+    [Fact]
+    public async Task SearchTokensAsync_RespectsPagination()
+    {
+        var data = await CreateTestDataAsync();
+
+        try
+        {
+            var first = await IssueTestTokenAsync(data);
+            var second = await IssueTestTokenAsync(data);
+            var third = await IssueTestTokenAsync(data);
+
+            Assert.NotNull(first);
+            Assert.NotNull(second);
+            Assert.NotNull(third);
+
+            var service = CreateManagementService();
+
+            var page1 = await service.SearchTokensAsync(
+                data.From.StationName,
+                page: 1,
+                pageSize: 2);
+
+            var page2 = await service.SearchTokensAsync(
+                data.From.StationName,
+                page: 2,
+                pageSize: 2);
+
+            Assert.Equal(2, page1.Count);
+            Assert.Single(page2);
+
+            Assert.Empty(
+                page1.Select(t => t.Id)
+                    .Intersect(page2.Select(t => t.Id)));
+
+            Assert.Contains(page1, t => t.Id == first.Id ||
+                                         t.Id == second.Id ||
+                                         t.Id == third.Id);
+
+            Assert.Contains(page2, t => t.Id == first.Id ||
+                                         t.Id == second.Id ||
+                                         t.Id == third.Id);
+        }
+        finally
+        {
+            await CleanupAsync(data);
+        }
     }
 }

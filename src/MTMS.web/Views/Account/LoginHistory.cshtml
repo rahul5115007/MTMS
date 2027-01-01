@@ -1,0 +1,79 @@
+﻿@model IEnumerable<MTMS.Web.ViewModels.LoginHistoryViewModel>
+
+@{
+    ViewData["Title"] = "Login History";
+}
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2>Login History</h2>
+            <p class="text-muted">
+                Review recent sign-in activity on your MTMS account.
+            </p>
+        </div>
+
+        <a asp-controller="Home"
+           asp-action="Index"
+           class="btn btn-outline-secondary">
+            Back to Dashboard
+        </a>
+    </div>
+
+    @if (Model == null || !Model.Any())
+    {
+        <div class="alert alert-info">
+            No login activity has been recorded yet.
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date and Time (UTC)</th>
+                        <th>IP Address</th>
+                        <th>Browser</th>
+                        <th>Operating System</th>
+                        <th>Login Method</th>
+                        <th>Status</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td>
+                                @item.LoginAtUtc.ToString("dd MMM yyyy HH:mm:ss")
+                            </td>
+                            <td>@(item.IpAddress ?? "Unknown")</td>
+                            <td>@(item.Browser ?? "Unknown")</td>
+                            <td>@(item.OperatingSystem ?? "Unknown")</td>
+                            <td>@item.LoginMethod</td>
+                            <td>
+                                @if (item.IsSuccessful)
+                                {
+                                    <span class="badge bg-success">
+                                        Successful
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-danger">
+                                        Failed
+                                    </span>
+                                }
+                            </td>
+                            <td>
+                                @(item.FailureReason ?? "-")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

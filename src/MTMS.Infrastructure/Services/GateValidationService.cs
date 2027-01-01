@@ -17,14 +17,20 @@ public class GateValidationService : IGateValidationService
 
     public async Task<bool> ValidateAndUseTokenAsync(
         string tokenNumber,
-        int gateStationId)
+        int gateStationId,
+        CancellationToken cancellationToken = default)
     {
         tokenNumber = tokenNumber?.Trim() ?? string.Empty;
 
+        var currentTime = DateTime.Now;
+        var today = currentTime.Date;
+        var tomorrow = today.AddDays(1);
+
         var station = await _context.Stations
             .AsNoTracking()
-            .FirstOrDefaultAsync(s =>
-                s.Id == gateStationId && s.IsActive);
+            .FirstOrDefaultAsync(
+                s => s.Id == gateStationId && s.IsActive,
+                cancellationToken);
 
         string resultMessage;
         bool isSuccessful = false;
@@ -33,15 +39,16 @@ public class GateValidationService : IGateValidationService
         {
             resultMessage = "Token number is required.";
         }
-        else if (station == null)
+        else if (tokenNumber.Length > 50)
+        {
+            resultMessage = "Invalid token number.";
+        }
+        else if (gateStationId <= 0 || station == null)
         {
             resultMessage = "Invalid or inactive gate station.";
         }
         else
         {
-            var today = DateTime.Today;
-            var tomorrow = today.AddDays(1);
-
             var updatedRows = await _context.TokenTransactions
                 .Where(t =>
                     t.TokenNumber == tokenNumber &&
@@ -51,7 +58,8 @@ public class GateValidationService : IGateValidationService
                     t.OriginStationId == gateStationId)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(t => t.Status, "Used")
-                    .SetProperty(t => t.UsedAt, DateTime.Now));
+                    .SetProperty(t => t.UsedAt, currentTime),
+                    cancellationToken);
 
             isSuccessful = updatedRows == 1;
 
@@ -60,18 +68,24 @@ public class GateValidationService : IGateValidationService
                 : "Invalid, expired, already-used, or wrong-station token.";
         }
 
+        // Keep audit data within the database column's 50-character limit.
+        var auditTokenNumber = tokenNumber.Length > 50
+            ? tokenNumber[..47] + "..."
+            : tokenNumber;
+
         var auditLog = new GateValidationLog
         {
-            TokenNumber = tokenNumber,
+            TokenNumber = auditTokenNumber,
             GateStationId = gateStationId,
             GateStationName = station?.StationName ?? "Unknown",
-            AttemptedAt = DateTime.Now,
+            AttemptedAt = currentTime,
             IsSuccessful = isSuccessful,
             ResultMessage = resultMessage
         };
 
         _context.GateValidationLogs.Add(auditLog);
-        await _context.SaveChangesAsync();
+
+        await _context.SaveChangesAsync(cancellationToken);
 
         return isSuccessful;
     }

@@ -1,5 +1,4 @@
-﻿
-using Asp.Versioning;
+﻿using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MTMS.API.DTOs;
@@ -13,6 +12,9 @@ namespace MTMS.API.Controllers;
 [Authorize(Roles = "Admin,Operator")]
 public class TokenManagementController : ControllerBase
 {
+    private const int DefaultPageSize = 20;
+    private const int MaximumPageSize = 100;
+
     private readonly ITokenManagementService _tokenManagementService;
 
     public TokenManagementController(
@@ -26,33 +28,23 @@ public class TokenManagementController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetAllTokens(
-        [FromQuery] string? searchTerm)
+        [FromQuery] string? searchTerm,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = DefaultPageSize,
+        CancellationToken cancellationToken = default)
     {
-        var tokens = string.IsNullOrWhiteSpace(searchTerm)
-            ? await _tokenManagementService.GetAllTokensAsync()
-            : await _tokenManagementService.SearchTokensAsync(searchTerm);
+        page = Math.Max(page, 1);
+        pageSize = pageSize < 1
+            ? DefaultPageSize
+            : Math.Min(pageSize, MaximumPageSize);
 
-        var response = tokens.Select(token =>
-            new TokenManagementResponse
-            {
-                Id = token.Id,
-                TokenNumber = token.TokenNumber,
-                OriginStationId = token.OriginStationId,
-                OriginStationName = token.OriginStationName,
-                DestinationStationId = token.DestinationStationId,
-                DestinationStationName = token.DestinationStationName,
-                DistanceKm = token.DistanceKm,
-                FareAmount = token.FareAmount,
-                FareProduct = token.FareProduct,
-                FarePolicyId = token.FarePolicyId,
-                PolicyName = token.PolicyName,
-                FareSlabId = token.FareSlabId,
-                JourneyDate = token.JourneyDate,
-                IssuedAt = token.IssuedAt,
-                PaymentMethod = token.PaymentMethod,
-                Status = token.Status,
-                UsedAt = token.UsedAt
-            }).ToList();
+        var tokens = string.IsNullOrWhiteSpace(searchTerm)
+            ? await _tokenManagementService.GetAllTokensAsync(
+                page, pageSize, cancellationToken)
+            : await _tokenManagementService.SearchTokensAsync(
+                searchTerm, page, pageSize, cancellationToken);
+
+        var response = tokens.Select(MapToResponse).ToList();
 
         return Ok(response);
     }
@@ -63,22 +55,25 @@ public class TokenManagementController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> GetTokenByNumber(
-        string tokenNumber)
+        string tokenNumber,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(tokenNumber))
-        {
             return NotFound();
-        }
 
         var token = await _tokenManagementService
-            .GetTokenByNumberAsync(tokenNumber);
+            .GetTokenByNumberAsync(tokenNumber, cancellationToken);
 
         if (token == null)
-        {
             return NotFound();
-        }
 
-        var response = new TokenManagementResponse
+        return Ok(MapToResponse(token));
+    }
+
+    private static TokenManagementResponse MapToResponse(
+        Domain.Entities.TokenTransaction token)
+    {
+        return new TokenManagementResponse
         {
             Id = token.Id,
             TokenNumber = token.TokenNumber,
@@ -98,7 +93,5 @@ public class TokenManagementController : ControllerBase
             Status = token.Status,
             UsedAt = token.UsedAt
         };
-
-        return Ok(response);
     }
 }

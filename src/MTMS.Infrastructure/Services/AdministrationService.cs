@@ -1,5 +1,7 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+
 using MTMS.Application.Interfaces;
 using MTMS.Application.Models.Administration;
 using MTMS.Domain.Entities;
@@ -24,21 +26,43 @@ public class AdministrationService : IAdministrationService
     // Get all users with their roles.
     public async Task<List<AdministrationUserDto>> GetUsersAsync()
     {
-        var users = await _userManager.Users
+        var users = await _context.Users
             .AsNoTracking()
-            .OrderBy(u => u.Email)
+            .OrderBy(user => user.Email)
             .ToListAsync();
 
-        var result = new List<AdministrationUserDto>();
+        var userRoles = await (
+            from userRole in _context.UserRoles.AsNoTracking()
+            join role in _context.Roles.AsNoTracking()
+                on userRole.RoleId equals role.Id
+            select new
+            {
+                userRole.UserId,
+                RoleName = role.Name
+            }
+        ).ToListAsync();
 
-        foreach (var user in users)
-        {
-            var roles = await _userManager.GetRolesAsync(user);
+        var rolesByUserId = userRoles
+            .GroupBy(x => x.UserId)
+            .ToDictionary(
+                group => group.Key,
+                group => group
+                    .Where(x => x.RoleName != null)
+                    .Select(x => x.RoleName!)
+                    .ToList());
 
-            result.Add(MapUser(user, roles));
-        }
+        return users
+            .Select(user =>
+            {
+                rolesByUserId.TryGetValue(
+                    user.Id,
+                    out var roles);
 
-        return result;
+                return MapUser(
+                    user,
+                    roles ?? Enumerable.Empty<string>());
+            })
+            .ToList();
     }
 
     // Get one user by ID.
@@ -159,7 +183,7 @@ public class AdministrationService : IAdministrationService
         {
             var admins = await _userManager.GetUsersInRoleAsync("Admin");
 
-            var activeAdminCount = admins.Count(a => a.IsActive);
+            var activeAdminCount = admins.Count(admin => admin.IsActive);
 
             if (activeAdminCount <= 1)
             {
@@ -186,7 +210,9 @@ public class AdministrationService : IAdministrationService
             return IdentityFailure<AdministrationUserDto>(stampResult);
         }
 
-        var action = isActive ? "User Activated" : "User Deactivated";
+        var action = isActive
+            ? "User Activated"
+            : "User Deactivated";
 
         var details = isActive
             ? "User account activated by administrator."
@@ -367,7 +393,7 @@ public class AdministrationService : IAdministrationService
             ErrorCode = "identity_error",
             ErrorMessage = "The Identity operation could not be completed.",
             Errors = result.Errors
-                .Select(e => e.Description)
+                .Select(error => error.Description)
                 .ToList()
         };
     }

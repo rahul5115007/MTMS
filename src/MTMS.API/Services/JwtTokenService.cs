@@ -1,6 +1,6 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+﻿
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -11,6 +11,8 @@ namespace MTMS.API.Services;
 
 public class JwtTokenService : IJwtTokenService
 {
+    private const string SessionIdClaimType = "mtms_session_id";
+
     private readonly JwtSettings _jwtSettings;
     private readonly UserManager<ApplicationUser> _userManager;
 
@@ -23,7 +25,9 @@ public class JwtTokenService : IJwtTokenService
     }
 
     public async Task<(string Token, DateTime ExpiresAt)>
-        CreateAccessTokenAsync(ApplicationUser user)
+        CreateAccessTokenAsync(
+            ApplicationUser user,
+            Guid sessionId)
     {
         var roles = await _userManager.GetRolesAsync(user);
 
@@ -43,7 +47,11 @@ public class JwtTokenService : IJwtTokenService
 
             new(
                 JwtRegisteredClaimNames.Jti,
-                Guid.NewGuid().ToString())
+                Guid.NewGuid().ToString()),
+
+            new(
+                SessionIdClaimType,
+                sessionId.ToString())
         };
 
         foreach (var role in roles)

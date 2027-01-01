@@ -1,4 +1,5 @@
-﻿using MTMS.Domain.Models;
+﻿
+using MTMS.Domain.Models;
 
 namespace MTMS.Application.Interfaces;
 
@@ -8,5 +9,6 @@ public interface IFareCalculationService
         int originStationId,
         int destinationStationId,
         DateTime journeyDate,
-        string fareProduct = "Standard");
+        string fareProduct = "Standard",
+        CancellationToken cancellationToken = default);
 }

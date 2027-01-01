@@ -1,9 +1,7 @@
 ﻿
 using Asp.Versioning;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Domain.Entities;
@@ -23,9 +21,10 @@ public class FareSlabsController : ControllerBase
         _fareSlabService = fareSlabService;
     }
 
-    // GET: api/v1/fare-slabs/policy/2
     [HttpGet("policy/{farePolicyId:int}")]
-    public async Task<IActionResult> GetSlabsByPolicy(int farePolicyId)
+    public async Task<IActionResult> GetSlabsByPolicy(
+        int farePolicyId,
+        CancellationToken cancellationToken)
     {
         if (farePolicyId <= 0)
         {
@@ -36,18 +35,30 @@ public class FareSlabsController : ControllerBase
         }
 
         var slabs = await _fareSlabService.GetSlabsByPolicyAsync(
-            farePolicyId);
+            farePolicyId,
+            cancellationToken);
 
         var response = slabs.Select(MapToResponse).ToList();
 
         return Ok(response);
     }
 
-    // GET: api/v1/fare-slabs/5
     [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetSlabById(int id)
+    public async Task<IActionResult> GetSlabById(
+        int id,
+        CancellationToken cancellationToken)
     {
-        var slab = await _fareSlabService.GetSlabByIdAsync(id);
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare slab ID is required."
+            });
+        }
+
+        var slab = await _fareSlabService.GetSlabByIdAsync(
+            id,
+            cancellationToken);
 
         if (slab == null)
         {
@@ -60,11 +71,11 @@ public class FareSlabsController : ControllerBase
         return Ok(MapToResponse(slab));
     }
 
-    // POST: api/v1/fare-slabs
     [HttpPost]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateSlab(
-        [FromBody] CreateFareSlabRequest request)
+        [FromBody] CreateFareSlabRequest request,
+        CancellationToken cancellationToken)
     {
         var slab = new FareSlab
         {
@@ -77,7 +88,17 @@ public class FareSlabsController : ControllerBase
 
         try
         {
-            await _fareSlabService.AddSlabAsync(slab);
+            await _fareSlabService.AddSlabAsync(
+                slab,
+                cancellationToken);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -85,7 +106,8 @@ public class FareSlabsController : ControllerBase
         }
 
         var createdSlab = await _fareSlabService.GetSlabByIdAsync(
-            slab.Id);
+            slab.Id,
+            cancellationToken);
 
         if (createdSlab == null)
         {
@@ -100,27 +122,24 @@ public class FareSlabsController : ControllerBase
             MapToResponse(createdSlab));
     }
 
-    // PUT: api/v1/fare-slabs/5
     [HttpPut("{id:int}")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateSlab(
         int id,
-        [FromBody] UpdateFareSlabRequest request)
+        [FromBody] UpdateFareSlabRequest request,
+        CancellationToken cancellationToken)
     {
-        var existingSlab = await _fareSlabService.GetSlabByIdAsync(id);
-
-        if (existingSlab == null)
+        if (id <= 0)
         {
-            return NotFound(new
+            return BadRequest(new
             {
-                message = "Fare slab not found."
+                message = "A valid fare slab ID is required."
             });
         }
 
         var slab = new FareSlab
         {
             Id = id,
-            FarePolicyId = existingSlab.FarePolicyId,
             MinimumDistanceKm = request.MinimumDistanceKm,
             MaximumDistanceKm = request.MaximumDistanceKm,
             WeekdayFare = request.WeekdayFare,
@@ -129,11 +148,17 @@ public class FareSlabsController : ControllerBase
 
         try
         {
-            await _fareSlabService.UpdateSlabAsync(slab);
+            await _fareSlabService.UpdateSlabAsync(
+                slab,
+                cancellationToken);
         }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -143,18 +168,33 @@ public class FareSlabsController : ControllerBase
         return NoContent();
     }
 
-    // DELETE: api/v1/fare-slabs/5
     [HttpDelete("{id:int}")]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> DeleteSlab(int id)
+    public async Task<IActionResult> DeleteSlab(
+        int id,
+        CancellationToken cancellationToken)
     {
+        if (id <= 0)
+        {
+            return BadRequest(new
+            {
+                message = "A valid fare slab ID is required."
+            });
+        }
+
         try
         {
-            await _fareSlabService.DeleteSlabAsync(id);
+            await _fareSlabService.DeleteSlabAsync(
+                id,
+                cancellationToken);
         }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
 
         return NoContent();

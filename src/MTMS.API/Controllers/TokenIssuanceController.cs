@@ -28,8 +28,20 @@ public class TokenIssuanceController : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<IActionResult> IssueToken(
-        [FromBody] TokenIssuanceRequest request)
+        [FromBody] TokenIssuanceRequest request,
+        CancellationToken cancellationToken)
     {
+        if (request.OriginStationId <= 0 ||
+            request.DestinationStationId <= 0)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid station",
+                Detail = "Origin and destination station IDs must be greater than zero.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
         if (request.OriginStationId == request.DestinationStationId)
         {
             return BadRequest(new ProblemDetails
@@ -40,26 +52,41 @@ public class TokenIssuanceController : ControllerBase
             });
         }
 
-        if (request.JourneyDate == default ||
+        if (request.JourneyDate == DateTime.MinValue ||
+            request.JourneyDate == DateTime.MaxValue ||
             request.JourneyDate.Date != DateTime.Today)
         {
             return BadRequest(new ProblemDetails
             {
                 Title = "Invalid journey date",
-                Detail = "For Release 1, journey date must be today's date. Tokens are valid only on the date of issue.",
+                Detail = "Journey date must be today's date. Tokens are valid only on the date of issue.",
                 Status = StatusCodes.Status400BadRequest
             });
         }
 
-        var fareProduct = request.FareProduct?.Trim();
-
-        if (fareProduct != "Standard" &&
-            fareProduct != "Airport Express")
+        if (string.IsNullOrWhiteSpace(request.FareProduct))
         {
             return BadRequest(new ProblemDetails
             {
                 Title = "Invalid fare product",
-                Detail = "Fare product must be Standard or Airport Express.",
+                Detail = "Fare product is required.",
+                Status = StatusCodes.Status400BadRequest
+            });
+        }
+
+        string fareProduct = request.FareProduct.Trim();
+
+        if (!fareProduct.Equals(
+                "Standard",
+                StringComparison.OrdinalIgnoreCase) &&
+            !fareProduct.Equals(
+                "Airport Express",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Invalid fare product",
+                Detail = "Supported fare products are Standard and Airport Express.",
                 Status = StatusCodes.Status400BadRequest
             });
         }
@@ -68,7 +95,8 @@ public class TokenIssuanceController : ControllerBase
             request.OriginStationId,
             request.DestinationStationId,
             request.JourneyDate,
-            fareProduct);
+            fareProduct,
+            cancellationToken);
 
         if (token == null)
         {
@@ -100,6 +128,8 @@ public class TokenIssuanceController : ControllerBase
             Status = token.Status
         };
 
-        return StatusCode(StatusCodes.Status201Created, response);
+        return StatusCode(
+            StatusCodes.Status201Created,
+            response);
     }
 }

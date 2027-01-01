@@ -5,5 +5,6 @@ public interface IGateValidationService
 {
     Task<bool> ValidateAndUseTokenAsync(
         string tokenNumber,
-        int gateStationId);
+        int gateStationId,
+        CancellationToken cancellationToken = default);
 }

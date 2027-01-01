@@ -7,6 +7,9 @@ public interface IRefreshTokenService
         string userId,
         Guid? familyId = null);
 
+    Task<Guid?> GetFamilyIdAsync(
+        string refreshToken);
+
     Task<RefreshTokenRotationResult> RotateAsync(
         string refreshToken);
 

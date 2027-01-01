@@ -1,16 +1,26 @@
-﻿using MTMS.Domain.Entities;
+﻿
+using MTMS.Domain.Entities;
 
 namespace MTMS.Application.Interfaces;
 
 public interface IStationRouteService
 {
-    Task<List<StationRoute>> GetAllRoutesAsync();
+    Task<List<StationRoute>> GetAllRoutesAsync(
+        CancellationToken cancellationToken = default);
 
-    Task<StationRoute?> GetRouteByIdAsync(int id);
+    Task<StationRoute?> GetRouteByIdAsync(
+        int id,
+        CancellationToken cancellationToken = default);
 
-    Task AddRouteAsync(StationRoute route);
+    Task AddRouteAsync(
+        StationRoute route,
+        CancellationToken cancellationToken = default);
 
-    Task UpdateRouteAsync(StationRoute route);
+    Task UpdateRouteAsync(
+        StationRoute route,
+        CancellationToken cancellationToken = default);
 
-    Task DeactivateRouteAsync(int id);
+    Task DeactivateRouteAsync(
+        int id,
+        CancellationToken cancellationToken = default);
 }

@@ -17,12 +17,23 @@ public class RouteCalculationService : IRouteCalculationService
 
     public async Task<RouteResult?> CalculateShortestRouteAsync(
         int originStationId,
-        int destinationStationId)
+        int destinationStationId,
+        CancellationToken cancellationToken = default)
     {
+        if (originStationId <= 0 || destinationStationId <= 0)
+            return null;
+
         var stations = await _context.Stations
             .AsNoTracking()
             .Where(s => s.IsActive)
-            .ToListAsync();
+            .Select(s => new
+            {
+                s.Id,
+                s.StationName
+            })
+            .ToListAsync(cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         var stationDictionary = stations.ToDictionary(s => s.Id);
 
@@ -49,7 +60,15 @@ public class RouteCalculationService : IRouteCalculationService
         var routes = await _context.StationRoutes
             .AsNoTracking()
             .Where(r => r.IsActive)
-            .ToListAsync();
+            .Select(r => new
+            {
+                r.FromStationId,
+                r.ToStationId,
+                r.DistanceKm
+            })
+            .ToListAsync(cancellationToken);
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         var graph = stations.ToDictionary(
             s => s.Id,
@@ -57,6 +76,8 @@ public class RouteCalculationService : IRouteCalculationService
 
         foreach (var route in routes)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             if (!graph.ContainsKey(route.FromStationId) ||
                 !graph.ContainsKey(route.ToStationId))
             {
@@ -84,6 +105,8 @@ public class RouteCalculationService : IRouteCalculationService
 
         while (priorityQueue.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             priorityQueue.TryDequeue(
                 out int currentStationId,
                 out decimal currentDistance);
@@ -96,6 +119,8 @@ public class RouteCalculationService : IRouteCalculationService
 
             foreach (var connection in graph[currentStationId])
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 decimal newDistance =
                     currentDistance + connection.Distance;
 
@@ -124,8 +149,16 @@ public class RouteCalculationService : IRouteCalculationService
 
         while (currentId != originStationId)
         {
-            if (!previousStations.TryGetValue(currentId, out currentId))
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (!previousStations.TryGetValue(
+                currentId,
+                out int previousStationId))
+            {
                 return null;
+            }
+
+            currentId = previousStationId;
 
             stationIds.Add(currentId);
         }

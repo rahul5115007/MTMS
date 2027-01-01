@@ -1,4 +1,5 @@
 
+
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.DataProtection;
@@ -8,16 +9,50 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using MTMS.API.Configuration;
 using MTMS.API.Services;
+using MTMS.Application.Interfaces;
 using MTMS.Infrastructure;
 using MTMS.Infrastructure.Data;
 using MTMS.Infrastructure.Identity;
+using Serilog;
+using Serilog.Events;
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
+
 // =====================================================
-// 1. JWT SETTINGS
+// 1. SERILOG CONFIGURATION
+// =====================================================
+
+var logDirectory = Path.Combine(
+    builder.Environment.ContentRootPath,
+    "Logs");
+
+Directory.CreateDirectory(logDirectory);
+
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override(
+        "Microsoft.AspNetCore.Hosting.Diagnostics",
+        LogEventLevel.Information)
+    .Enrich.FromLogContext()
+    .Enrich.WithProperty("Application", "MTMS.API")
+    .WriteTo.Console()
+    .WriteTo.File(
+        Path.Combine(logDirectory, "mtms-api-.log"),
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 30,
+        shared: true,
+        flushToDiskInterval: TimeSpan.FromSeconds(1))
+    .CreateLogger();
+
+builder.Logging.ClearProviders();
+builder.Host.UseSerilog();
+
+// =====================================================
+// 2. JWT SETTINGS
 // =====================================================
 
 builder.Services.Configure<JwtSettings>(
@@ -58,16 +93,13 @@ if (keyBytes.Length < 32)
 var signingKey = new SymmetricSecurityKey(keyBytes);
 
 // =====================================================
-// 2. LOGGING AND ERROR HANDLING
+// 3. ERROR HANDLING
 // =====================================================
-
-builder.Logging.ClearProviders();
-builder.Logging.AddJsonConsole();
 
 builder.Services.AddProblemDetails();
 
 // =====================================================
-// 3. CONTROLLERS AND SWAGGER / OPENAPI
+// 4. CONTROLLERS AND SWAGGER / OPENAPI
 // =====================================================
 
 builder.Services.AddControllers();
@@ -84,7 +116,6 @@ builder.Services.AddSwaggerGen(options =>
             "Metro Token Management System REST API"
     });
 
-    // JWT Bearer authentication definition.
     options.AddSecurityDefinition(
         "Bearer",
         new OpenApiSecurityScheme
@@ -98,7 +129,6 @@ builder.Services.AddSwaggerGen(options =>
                 "Enter your JWT access token."
         });
 
-    // Apply JWT authentication requirement.
     options.AddSecurityRequirement(document =>
         new OpenApiSecurityRequirement
         {
@@ -108,7 +138,7 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 // =====================================================
-// 4. CORS
+// 5. CORS
 // =====================================================
 
 var allowedOrigins = builder.Configuration
@@ -127,7 +157,7 @@ builder.Services.AddCors(options =>
 });
 
 // =====================================================
-// 5. RATE LIMITING
+// 6. RATE LIMITING
 // =====================================================
 
 builder.Services.AddRateLimiter(options =>
@@ -135,24 +165,49 @@ builder.Services.AddRateLimiter(options =>
     options.GlobalLimiter =
         PartitionedRateLimiter.Create<HttpContext, string>(
             httpContext =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    partitionKey:
-                        httpContext.Connection.RemoteIpAddress?.ToString()
-                        ?? "unknown",
-                    factory: _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = 100,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
-                        AutoReplenishment = true
-                    }));
+                CreateIpRateLimitPartition(
+                    httpContext,
+                    100,
+                    TimeSpan.FromMinutes(1)));
+
+    options.AddPolicy("Login", context =>
+        CreateIpRateLimitPartition(
+            context, 10, TimeSpan.FromMinutes(1)));
+
+    options.AddPolicy("RequestEmailOtp", context =>
+        CreateIpRateLimitPartition(
+            context, 3, TimeSpan.FromMinutes(5)));
+
+    options.AddPolicy("VerifyEmailOtp", context =>
+        CreateIpRateLimitPartition(
+            context, 5, TimeSpan.FromMinutes(1)));
+
+    options.AddPolicy("VerifyMfa", context =>
+        CreateIpRateLimitPartition(
+            context, 5, TimeSpan.FromMinutes(1)));
+
+    options.AddPolicy("Register", context =>
+        CreateIpRateLimitPartition(
+            context, 5, TimeSpan.FromMinutes(10)));
+
+    options.AddPolicy("ForgotPassword", context =>
+        CreateIpRateLimitPartition(
+            context, 3, TimeSpan.FromMinutes(5)));
+
+    options.AddPolicy("ResendConfirmation", context =>
+        CreateIpRateLimitPartition(
+            context, 3, TimeSpan.FromMinutes(5)));
+
+    options.AddPolicy("ResetPassword", context =>
+        CreateIpRateLimitPartition(
+            context, 5, TimeSpan.FromMinutes(5)));
 
     options.RejectionStatusCode =
         StatusCodes.Status429TooManyRequests;
 });
 
 // =====================================================
-// 6. API VERSIONING
+// 7. API VERSIONING
 // =====================================================
 
 builder.Services
@@ -166,14 +221,14 @@ builder.Services
     .AddMvc();
 
 // =====================================================
-// 7. DATABASE AND INFRASTRUCTURE
+// 8. DATABASE AND INFRASTRUCTURE
 // =====================================================
 
 builder.Services.AddMTMSInfrastructure(
     builder.Configuration);
 
 // =====================================================
-// 8. IDENTITY
+// 9. IDENTITY
 // =====================================================
 
 builder.Services
@@ -191,7 +246,7 @@ builder.Services
     .AddDefaultTokenProviders();
 
 // =====================================================
-// 9. JWT AND REFRESH TOKEN SERVICES
+// 10. JWT AND REFRESH TOKEN SERVICES
 // =====================================================
 
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -199,7 +254,7 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
 // =====================================================
-// 10. JWT AUTHENTICATION
+// 11. JWT AUTHENTICATION
 // =====================================================
 
 builder.Services
@@ -231,10 +286,53 @@ builder.Services
                 NameClaimType = ClaimTypes.NameIdentifier,
                 RoleClaimType = ClaimTypes.Role
             };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+
+                var sessionIdClaim = principal?
+                    .FindFirst("mtms_session_id")?.Value;
+
+                var userId = principal?
+                    .FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+                if (!Guid.TryParse(
+                        sessionIdClaim,
+                        out var sessionId) ||
+                    string.IsNullOrWhiteSpace(userId))
+                {
+                    context.Fail(
+                        "Invalid access token session information.");
+
+                    return;
+                }
+
+                var sessionService =
+                    context.HttpContext.RequestServices
+                        .GetRequiredService<IUserSessionService>();
+
+                var isValid =
+                    await sessionService.ValidateAndUpdateActivityAsync(
+                        sessionId,
+                        userId,
+                        TimeSpan.FromMinutes(30),
+                        TimeSpan.FromMinutes(5),
+                        context.HttpContext.RequestAborted);
+
+                if (!isValid)
+                {
+                    context.Fail(
+                        "API session is invalid, expired or revoked.");
+                }
+            }
+        };
     });
 
 // =====================================================
-// 11. AUTHORIZATION
+// 12. AUTHORIZATION
 // =====================================================
 
 builder.Services.AddAuthorization();
@@ -244,13 +342,13 @@ builder.Services
     .SetApplicationName("MTMS");
 
 // =====================================================
-// 12. BUILD APPLICATION
+// 13. BUILD APPLICATION
 // =====================================================
 
 var app = builder.Build();
 
 // =====================================================
-// 13. EXCEPTION HANDLING
+// 14. EXCEPTION HANDLING
 // =====================================================
 
 app.UseExceptionHandler(errorApp =>
@@ -285,7 +383,44 @@ app.UseExceptionHandler(errorApp =>
 app.UseStatusCodePages();
 
 // =====================================================
-// 14. SWAGGER UI AND OPENAPI
+// 15. PRODUCTION HSTS
+// =====================================================
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+// =====================================================
+// 16. HTTP SECURITY HEADERS
+// =====================================================
+
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] =
+        "nosniff";
+
+    context.Response.Headers["X-Frame-Options"] =
+        "DENY";
+
+    context.Response.Headers["Referrer-Policy"] =
+        "strict-origin-when-cross-origin";
+
+    context.Response.Headers["Permissions-Policy"] =
+        "camera=(), microphone=(), geolocation=()";
+
+    context.Response.Headers["Content-Security-Policy-Report-Only"] =
+        "default-src 'none'; " +
+        "base-uri 'none'; " +
+        "object-src 'none'; " +
+        "frame-ancestors 'none'; " +
+        "form-action 'none';";
+
+    await next();
+});
+
+// =====================================================
+// 17. SWAGGER UI AND OPENAPI
 // =====================================================
 
 if (app.Environment.IsDevelopment())
@@ -305,7 +440,7 @@ if (app.Environment.IsDevelopment())
 }
 
 // =====================================================
-// 15. MIDDLEWARE PIPELINE
+// 18. MIDDLEWARE PIPELINE
 // =====================================================
 
 app.UseHttpsRedirection();
@@ -321,9 +456,70 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // =====================================================
-// 16. MAP CONTROLLERS
+// 19. SERILOG HTTP REQUEST LOGGING
+// =====================================================
+
+app.UseSerilogRequestLogging(options =>
+{
+    options.MessageTemplate =
+        "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+
+    options.GetLevel = (context, elapsed, exception) =>
+    {
+        if (exception != null ||
+            context.Response.StatusCode >= 500)
+        {
+            return LogEventLevel.Error;
+        }
+
+        if (context.Response.StatusCode >= 400)
+        {
+            return LogEventLevel.Warning;
+        }
+
+        return LogEventLevel.Information;
+    };
+
+    options.EnrichDiagnosticContext = (diagnosticContext, context) =>
+    {
+        diagnosticContext.Set(
+            "RequestHost",
+            context.Request.Host.Value);
+
+        diagnosticContext.Set(
+            "RequestScheme",
+            context.Request.Scheme);
+    };
+});
+
+// =====================================================
+// 20. MAP CONTROLLERS
 // =====================================================
 
 app.MapControllers();
 
 app.Run();
+
+// =====================================================
+// 21. RATE LIMIT HELPER
+// =====================================================
+
+static RateLimitPartition<string> CreateIpRateLimitPartition(
+    HttpContext httpContext,
+    int permitLimit,
+    TimeSpan window)
+{
+    var ipAddress =
+        httpContext.Connection.RemoteIpAddress?.ToString()
+        ?? "unknown";
+
+    return RateLimitPartition.GetFixedWindowLimiter(
+        ipAddress,
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = window,
+            QueueLimit = 0,
+            AutoReplenishment = true
+        });
+}

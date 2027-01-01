@@ -1,11 +1,15 @@
-﻿using Asp.Versioning;
+﻿
+using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+
+using Asp.Versioning;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+
 using MTMS.API.DTOs;
 using MTMS.Application.Interfaces;
 using MTMS.Application.Models.Administration;
-using System.ComponentModel.DataAnnotations;
-using System.Security.Claims;
 
 namespace MTMS.API.Controllers;
 
@@ -28,11 +32,21 @@ public class AdministrationController : ControllerBase
     public async Task<ActionResult<List<AdministrationUserResponse>>>
         GetUsers()
     {
-        var users = await _administrationService.GetUsersAsync();
+        try
+        {
+            var users = await _administrationService.GetUsersAsync();
 
-        var response = users.Select(MapUser).ToList();
+            var response = users.Select(MapUser).ToList();
 
-        return Ok(response);
+            return Ok(response);
+        }
+        catch (Exception ex)
+        {
+            return Problem(
+                title: "Administration GetUsers diagnostic error",
+                detail: ex.ToString(),
+                statusCode: StatusCodes.Status500InternalServerError);
+        }
     }
 
     // GET: api/v1/administration/users/{id}
@@ -44,7 +58,9 @@ public class AdministrationController : ControllerBase
             await _administrationService.GetUserByIdAsync(id);
 
         if (!result.Succeeded)
+        {
             return HandleError(result);
+        }
 
         return Ok(MapUser(result.Data!));
     }
@@ -58,7 +74,9 @@ public class AdministrationController : ControllerBase
             User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrWhiteSpace(performedByUserId))
+        {
             return Unauthorized();
+        }
 
         var command = new CreateAdministrationUserCommand
         {
@@ -74,7 +92,9 @@ public class AdministrationController : ControllerBase
                 performedByUserId);
 
         if (!result.Succeeded)
+        {
             return HandleError(result);
+        }
 
         var response = MapUser(result.Data!);
 
@@ -150,7 +170,6 @@ public class AdministrationController : ControllerBase
         return Ok(response);
     }
 
-    // Shared activation/deactivation logic.
     private async Task<ActionResult<AdministrationUserResponse>>
         ChangeUserStatus(string id, bool isActive)
     {
@@ -158,7 +177,9 @@ public class AdministrationController : ControllerBase
             User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         if (string.IsNullOrWhiteSpace(performedByUserId))
+        {
             return Unauthorized();
+        }
 
         var result =
             await _administrationService.SetUserActiveAsync(
@@ -167,12 +188,13 @@ public class AdministrationController : ControllerBase
                 performedByUserId);
 
         if (!result.Succeeded)
+        {
             return HandleError(result);
+        }
 
         return Ok(MapUser(result.Data!));
     }
 
-    // Convert Application user model into API response.
     private static AdministrationUserResponse MapUser(
         AdministrationUserDto user)
     {
@@ -186,7 +208,6 @@ public class AdministrationController : ControllerBase
         };
     }
 
-    // Convert Application audit model into API response.
     private static AdministrationAuditLogResponse MapAuditLog(
         AdministrationAuditLogDto log)
     {
@@ -203,7 +224,6 @@ public class AdministrationController : ControllerBase
         };
     }
 
-    // Convert service errors into HTTP responses.
     private ObjectResult HandleError<T>(
         AdministrationResult<T> result)
     {
@@ -217,21 +237,13 @@ public class AdministrationController : ControllerBase
         return result.ErrorCode switch
         {
             "not_found" => NotFound(error),
-
             "duplicate_email" => Conflict(error),
-
             "already_active" => Conflict(error),
-
             "already_inactive" => Conflict(error),
-
             "last_active_admin" => Conflict(error),
-
             "self_deactivation" => Conflict(error),
-
             "invalid_role" => BadRequest(error),
-
             "identity_error" => BadRequest(error),
-
             _ => BadRequest(error)
         };
     }

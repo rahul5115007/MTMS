@@ -1,9 +1,11 @@
-﻿
+
 namespace MTMS.API.Services;
+
 
 public record RefreshTokenResult(
     string Token,
-    DateTime ExpiresAtUtc);
+    DateTime ExpiresAtUtc,
+    Guid FamilyId);
 
 public enum RefreshTokenStatus
 {

@@ -9,5 +9,6 @@ public interface ITokenIssuanceService
         int originStationId,
         int destinationStationId,
         DateTime journeyDate,
-        string fareProduct = "Standard");
+        string fareProduct = "Standard",
+        CancellationToken cancellationToken = default);
 }

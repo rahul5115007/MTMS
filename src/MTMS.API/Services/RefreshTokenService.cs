@@ -56,10 +56,25 @@ public class RefreshTokenService : IRefreshTokenService
         await _dbContext.SaveChangesAsync();
 
         return new RefreshTokenResult(
-            rawToken,
-            refreshToken.ExpiresAtUtc);
+    rawToken,
+    refreshToken.ExpiresAtUtc,
+    refreshToken.FamilyId);
     }
 
+    public async Task<Guid?> GetFamilyIdAsync(
+    string refreshToken)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return null;
+
+        var tokenHash = HashToken(refreshToken);
+
+        return await _dbContext.RefreshTokens
+            .AsNoTracking()
+            .Where(token => token.TokenHash == tokenHash)
+            .Select(token => (Guid?)token.FamilyId)
+            .SingleOrDefaultAsync();
+    }
     public async Task<RefreshTokenRotationResult> RotateAsync(
         string refreshToken)
     {
@@ -168,11 +183,12 @@ public class RefreshTokenService : IRefreshTokenService
         await transaction.CommitAsync();
 
         return new RefreshTokenRotationResult(
-            RefreshTokenStatus.Success,
-            existingToken.UserId,
-            new RefreshTokenResult(
-                newRawToken,
-                newToken.ExpiresAtUtc));
+    RefreshTokenStatus.Success,
+    existingToken.UserId,
+    new RefreshTokenResult(
+        newRawToken,
+        newToken.ExpiresAtUtc,
+        newToken.FamilyId));
     }
 
     public async Task RevokeAsync(string refreshToken)

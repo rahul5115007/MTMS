@@ -61,24 +61,21 @@ public class AdministrationApiIntegrationTests
     [Fact]
     public async Task GetUsers_WithAdminRole_ReturnsOk()
     {
-        using var client =
-            await CreateAuthenticatedClientAsync("Admin");
+        using var client = await CreateAuthenticatedClientAsync("Admin");
 
-        var response = await client.GetAsync(
-            $"{BaseUrl}/users");
+        var response = await client.GetAsync($"{BaseUrl}/users");
 
-        Assert.Equal(
-            HttpStatusCode.OK,
-            response.StatusCode);
+        var responseBody = await response.Content.ReadAsStringAsync();
 
-        var users = await response.Content
-            .ReadFromJsonAsync<JsonElement>();
+        Assert.True(
+            response.StatusCode == HttpStatusCode.OK,
+            $"Expected OK but received {(int)response.StatusCode} " +
+            $"{response.StatusCode}. Response: {responseBody}");
 
-        Assert.Equal(
-            JsonValueKind.Array,
-            users.ValueKind);
+        var users = JsonSerializer.Deserialize<JsonElement>(responseBody);
+
+        Assert.Equal(JsonValueKind.Array, users.ValueKind);
     }
-
     [Fact]
     public async Task GetUserById_WithExistingUser_ReturnsOk()
     {
